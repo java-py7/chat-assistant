@@ -12,22 +12,22 @@ export const Input = React.forwardRef<HTMLInputElement, InputProps>(
       <div className="w-full">
         <div className="relative flex items-center">
           {icon && (
-            <div className="absolute left-3 text-slate-400 pointer-events-none">
+            <div className="absolute left-3 text-neutral-400 pointer-events-none">
               {icon}
             </div>
           )}
           <input
             ref={ref}
             className={cn(
-              "w-full rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800/80 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all",
+              "w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] px-3.5 py-2.5 text-sm text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 transition-all shadow-inner",
               icon && "pl-9",
-              error && "border-rose-500 focus:border-rose-500 focus:ring-rose-500/20",
+              error && "bg-red-50 dark:bg-red-950/20 text-red-500",
               className
             )}
             {...props}
           />
         </div>
-        {error && <p className="mt-1 text-xs text-rose-500">{error}</p>}
+        {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
       </div>
     );
   }
@@ -46,13 +46,13 @@ export const Textarea = React.forwardRef<HTMLTextAreaElement, TextareaProps>(
         <textarea
           ref={ref}
           className={cn(
-            "w-full rounded-xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800/80 px-3.5 py-2 text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 dark:placeholder:text-slate-500 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-500 transition-all resize-none",
-            error && "border-rose-500 focus:border-rose-500 focus:ring-rose-500/20",
+            "w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] px-3.5 py-2.5 text-sm text-neutral-900 dark:text-neutral-100 placeholder:text-neutral-400 dark:placeholder:text-neutral-600 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 transition-all resize-none shadow-inner",
+            error && "bg-red-50 dark:bg-red-950/20 text-red-500",
             className
           )}
           {...props}
         />
-        {error && <p className="mt-1 text-xs text-rose-500">{error}</p>}
+        {error && <p className="mt-1 text-xs text-red-500">{error}</p>}
       </div>
     );
   }

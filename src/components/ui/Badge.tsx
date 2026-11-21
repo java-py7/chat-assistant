@@ -13,23 +13,23 @@ export function Badge({
 }: BadgeProps) {
   const variantStyles = {
     default:
-      "bg-slate-100 text-slate-700 dark:bg-slate-800/80 dark:text-slate-300",
+      "bg-neutral-100 text-neutral-800 dark:bg-[#181818] dark:text-neutral-300",
     success:
-      "bg-emerald-50 text-emerald-700 dark:bg-emerald-950/40 dark:text-emerald-300 border border-emerald-200/50 dark:border-emerald-800/40",
+      "bg-neutral-100 text-neutral-900 dark:bg-[#181818] dark:text-neutral-200",
     warning:
-      "bg-amber-50 text-amber-700 dark:bg-amber-950/40 dark:text-amber-300 border border-amber-200/50 dark:border-amber-800/40",
+      "bg-neutral-200 text-neutral-900 dark:bg-[#202020] dark:text-neutral-200",
     danger:
-      "bg-rose-50 text-rose-700 dark:bg-rose-950/40 dark:text-rose-300 border border-rose-200/50 dark:border-rose-800/40",
+      "bg-red-50 text-red-600 dark:bg-red-950/30 dark:text-red-400",
     info:
-      "bg-indigo-50 text-indigo-700 dark:bg-indigo-950/40 dark:text-indigo-300 border border-indigo-200/50 dark:border-indigo-800/40",
+      "bg-neutral-100 text-neutral-800 dark:bg-[#1c1c1c] dark:text-neutral-200",
     outline:
-      "border border-slate-200 dark:border-slate-800 text-slate-600 dark:text-slate-400",
+      "bg-transparent text-neutral-600 dark:text-neutral-400",
   };
 
   return (
     <span
       className={cn(
-        "inline-flex items-center gap-1 px-2.5 py-0.5 rounded-full text-xs font-medium tracking-tight select-none",
+        "inline-flex items-center gap-1 px-2 py-0.5 rounded-none text-xs font-medium tracking-tight select-none border-0",
         variantStyles[variant],
         className
       )}

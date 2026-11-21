@@ -46,7 +46,7 @@ export default function Home() {
   };
 
   if (!isMounted) {
-    return <div className="h-screen w-screen bg-[#070A10]" />;
+    return <div className="h-screen w-screen bg-black" />;
   }
 
   return (

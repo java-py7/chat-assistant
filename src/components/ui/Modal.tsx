@@ -47,16 +47,16 @@ export function Modal({
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
-      {/* Subtle Backdrop */}
+      {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/60 backdrop-blur-sm transition-opacity animate-in fade-in duration-200"
+        className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
         onClick={onClose}
       />
 
-      {/* Modal Dialog Card */}
+      {/* Modal Dialog Card - Completely square, no borders, soft deep shadow */}
       <div
         className={cn(
-          "relative w-full rounded-2xl bg-white dark:bg-[#111827] text-slate-900 dark:text-slate-100 shadow-2xl border border-slate-200/80 dark:border-slate-800 p-6 z-10 transition-all animate-in zoom-in-95 duration-200",
+          "relative w-full rounded-none border-0 bg-white dark:bg-[#0c0c0c] text-neutral-900 dark:text-neutral-100 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-6 z-10 transition-all",
           maxWidthStyles[maxWidth],
           className
         )}
@@ -64,19 +64,19 @@ export function Modal({
         <div className="flex items-start justify-between gap-4 mb-4">
           <div>
             {title && (
-              <h3 className="text-lg font-semibold tracking-tight text-slate-900 dark:text-slate-100">
+              <h3 className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
                 {title}
               </h3>
             )}
             {description && (
-              <p className="text-xs text-slate-500 dark:text-slate-400 mt-1 leading-relaxed">
+              <p className="text-xs text-neutral-500 dark:text-neutral-400 mt-1 leading-relaxed">
                 {description}
               </p>
             )}
           </div>
           <button
             onClick={onClose}
-            className="p-1.5 rounded-lg text-slate-400 hover:text-slate-600 dark:hover:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 transition-colors"
+            className="p-1 rounded-none text-neutral-400 hover:text-black dark:hover:text-white hover:bg-neutral-100 dark:hover:bg-neutral-800 transition-colors"
             aria-label="Close"
           >
             <X className="w-4 h-4" />

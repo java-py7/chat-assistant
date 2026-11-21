@@ -11,13 +11,13 @@ import {
 import { get, set, del } from "idb-keyval";
 
 const KEYS = {
-  ASSISTANTS: "omniknow_assistants",
-  ACTIVE_ASSISTANT_ID: "omniknow_active_assistant_id",
-  SOURCES: "omniknow_sources",
-  CONVERSATIONS: "omniknow_conversations",
-  MESSAGES: "omniknow_messages",
-  UNANSWERED: "omniknow_unanswered",
-  SETTINGS: "omniknow_settings",
+  ASSISTANTS: "chatassistant_assistants",
+  ACTIVE_ASSISTANT_ID: "chatassistant_active_assistant_id",
+  SOURCES: "chatassistant_sources",
+  CONVERSATIONS: "chatassistant_conversations",
+  MESSAGES: "chatassistant_messages",
+  UNANSWERED: "chatassistant_unanswered",
+  SETTINGS: "chatassistant_settings",
 };
 
 const DEFAULT_SETTINGS: AppSettings = {

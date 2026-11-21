@@ -20,24 +20,17 @@ import {
   buildCitations,
   generateLocalEmbedding,
 } from "@/lib/vector-engine";
-import { generateId, formatDate } from "@/lib/utils";
+import { generateId } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
-import { Badge } from "@/components/ui/Badge";
 import { SourceViewerModal } from "./SourceViewerModal";
 import {
-  Send,
-  Bot,
-  User,
+  ArrowUp,
   ThumbsUp,
   ThumbsDown,
-  Sparkles,
-  HelpCircle,
+  AlertCircle,
   FileText,
-  AlertTriangle,
-  RotateCcw,
-  Check,
-  ChevronRight,
-  ExternalLink,
+  PanelLeft,
+  Sparkles,
 } from "lucide-react";
 
 interface ChatViewProps {
@@ -45,6 +38,7 @@ interface ChatViewProps {
   conversation: Conversation | null;
   settings: AppSettings;
   onNewConversation: () => void;
+  onOpenSidebar: () => void;
 }
 
 export function ChatView({
@@ -52,6 +46,7 @@ export function ChatView({
   conversation,
   settings,
   onNewConversation,
+  onOpenSidebar,
 }: ChatViewProps) {
   const [messages, setMessages] = useState<Message[]>([]);
   const [inputText, setInputText] = useState("");
@@ -63,7 +58,6 @@ export function ChatView({
   const messagesEndRef = useRef<HTMLDivElement>(null);
   const textareaRef = useRef<HTMLTextAreaElement>(null);
 
-  // Load messages when active conversation changes
   useEffect(() => {
     if (conversation) {
       const loaded = getMessages(conversation.id);
@@ -73,7 +67,6 @@ export function ChatView({
     }
   }, [conversation?.id]);
 
-  // Auto-scroll to bottom
   useEffect(() => {
     messagesEndRef.current?.scrollIntoView({ behavior: "smooth" });
   }, [messages, isLoading]);
@@ -88,7 +81,6 @@ export function ChatView({
     const query = (customPrompt || inputText).trim();
     if (!query || isLoading) return;
 
-    // Ensure we have an active conversation
     let currentConvo = conversation;
     if (!currentConvo) {
       const newConvo: Conversation = {
@@ -118,10 +110,10 @@ export function ChatView({
     setIsLoading(true);
 
     try {
-      // Step 1: Retrieve Assistant's Knowledge Chunks from IndexedDB
+      // 1. Retrieve Knowledge Chunks
       const allChunks = await getChunks(assistant.id);
 
-      // Step 2: Vectorize User Query
+      // 2. Vectorize User Query
       let queryEmbedding: number[] = [];
       const activeKey =
         settings.geminiApiKey ||
@@ -158,7 +150,7 @@ export function ChatView({
             }
           }
         } catch (embedErr) {
-          console.warn("Remote embedding failed for query, using local vector:", embedErr);
+          console.warn("Remote embedding fallback:", embedErr);
         }
       }
 
@@ -166,7 +158,7 @@ export function ChatView({
         queryEmbedding = generateLocalEmbedding(query);
       }
 
-      // Step 3: Cosine Similarity Vector Search & Top-K Retrieval
+      // 3. Cosine Similarity Vector Search
       const matches = searchKnowledgeChunks(
         queryEmbedding,
         allChunks,
@@ -177,7 +169,7 @@ export function ChatView({
       const citations = buildCitations(matches);
       const topSimilarity = matches[0]?.similarity || 0;
 
-      // Step 4: Construct Context-Aware Payload & Call LLM
+      // 4. Construct Context & Call AI
       const contextChunks = matches.map((m, idx) => ({
         index: idx + 1,
         text: m.chunk.text,
@@ -213,9 +205,8 @@ export function ChatView({
       let isInsufficient = false;
 
       if (!chatRes.ok) {
-        // If API key was missing or request failed, provide grounded notification
         if (chatData.needKey) {
-          replyContent = `⚠️ **API Key Required**: To query ${assistant.model}, please configure your API key in **Settings** (gear icon in sidebar).`;
+          replyContent = `⚠️ **API Key Required**: To query ${assistant.model}, please configure your API key in **Sidebar → API Keys & Runtime**.`;
         } else {
           replyContent = `Error generating response: ${chatData.error || "Model request failed"}`;
         }
@@ -224,7 +215,6 @@ export function ChatView({
         isInsufficient = Boolean(chatData.insufficientContext);
       }
 
-      // If matches are empty or similarity was very low, flag as unanswered/insufficient
       if (matches.length === 0 || isInsufficient) {
         isInsufficient = true;
         saveUnansweredQuery({
@@ -259,7 +249,7 @@ export function ChatView({
         conversationId: currentConvo.id,
         assistantId: assistant.id,
         role: "assistant",
-        content: `An error occurred: ${errMsg}. Please verify your network and model settings.`,
+        content: `Error: ${errMsg}. Please verify your network and settings.`,
         createdAt: Date.now(),
       };
       saveMessage(errorMessage);
@@ -273,10 +263,7 @@ export function ChatView({
     messageId: string,
     rating: "thumbs_up" | "thumbs_down"
   ) => {
-    const feedback: MessageFeedback = {
-      rating,
-      timestamp: Date.now(),
-    };
+    const feedback: MessageFeedback = { rating, timestamp: Date.now() };
     updateMessageFeedback(messageId, feedback);
     setMessages((prev) =>
       prev.map((m) => (m.id === messageId ? { ...m, feedback } : m))
@@ -307,13 +294,11 @@ export function ChatView({
     setFeedbackNoteText("");
   };
 
-  // Render clickable citation brackets in text e.g. [1], [2]
   const renderMessageContent = (content: string, citations?: Citation[]) => {
     if (!citations || citations.length === 0) {
-      return <div className="whitespace-pre-wrap">{content}</div>;
+      return <div className="whitespace-pre-wrap leading-relaxed">{content}</div>;
     }
 
-    // Replace [1], [2] with clickable interactive badge
     const parts = content.split(/(\[\d+\])/g);
 
     return (
@@ -328,7 +313,7 @@ export function ChatView({
                 <button
                   key={index}
                   onClick={() => handleCitationClick(citation)}
-                  className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded text-[11px] font-mono font-bold bg-indigo-500/20 text-indigo-400 hover:bg-indigo-500/30 border border-indigo-500/30 transition-colors align-baseline cursor-pointer"
+                  className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded-none text-xs font-mono font-bold bg-neutral-200 dark:bg-[#222222] text-black dark:text-white hover:bg-neutral-300 dark:hover:bg-[#2c2c2c] transition-colors align-baseline cursor-pointer"
                   title={`View Citation: ${citation.sourceName} (${Math.round(citation.similarity * 100)}% match)`}
                 >
                   [{citeNum}]
@@ -342,271 +327,281 @@ export function ChatView({
     );
   };
 
+  const hasMessages = messages.length > 0;
+
   return (
-    <div className="flex-1 flex flex-col h-full overflow-hidden bg-white dark:bg-[#0B0F17] relative">
-      {/* Messages Scroll Area */}
-      <div className="flex-1 overflow-y-auto px-4 py-6 sm:px-8 space-y-6">
-        {messages.length === 0 ? (
-          /* Empty / Welcome State */
-          <div className="h-full flex flex-col items-center justify-center max-w-lg mx-auto text-center my-auto py-12">
-            <div className="w-12 h-12 rounded-2xl bg-indigo-500/10 text-indigo-400 flex items-center justify-center mb-4 border border-indigo-500/20 shadow-sm">
-              <Bot className="w-6 h-6" />
-            </div>
+    <div className="flex-1 flex flex-col h-full overflow-hidden bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 relative">
+      {/* Floating Sidebar Toggle Button (Top-Left) */}
+      <div className="absolute top-4 left-4 z-20">
+        <button
+          onClick={onOpenSidebar}
+          className="p-2 rounded-none bg-neutral-100/90 dark:bg-[#141414]/90 text-neutral-600 dark:text-neutral-300 hover:text-black dark:hover:text-white shadow-sm transition-colors flex items-center gap-2 text-xs"
+          title="Open Sidebar"
+        >
+          <PanelLeft className="w-4 h-4" />
+          <span className="hidden sm:inline font-medium">{assistant.name}</span>
+        </button>
+      </div>
 
-            <h2 className="text-xl font-bold tracking-tight text-slate-900 dark:text-slate-100 mb-1">
-              {assistant.name}
-            </h2>
-            <p className="text-xs text-slate-500 dark:text-slate-400 max-w-sm mb-6 leading-relaxed">
-              {assistant.description ||
-                "Ask questions grounded strictly in this assistant's uploaded documents and approved websites."}
-            </p>
-
-            {/* Suggested Starter Prompts */}
-            <div className="w-full space-y-2">
-              <div className="text-[11px] font-semibold uppercase tracking-wider text-slate-400 mb-2">
-                Sample Queries
-              </div>
-              <button
-                onClick={(e) =>
-                  handleSendMessage(
-                    e,
-                    "What are the official working hours and remote work policies?"
-                  )
-                }
-                className="w-full p-3 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40 hover:bg-slate-100 dark:hover:bg-slate-800/60 text-xs text-left text-slate-700 dark:text-slate-300 transition-all flex items-center justify-between group"
-              >
-                <span>What are the official working hours and remote work policies?</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-400 transition-transform group-hover:translate-x-0.5" />
-              </button>
-
-              <button
-                onClick={(e) =>
-                  handleSendMessage(
-                    e,
-                    "How many paid time off days do employees get annually and what is parental leave?"
-                  )
-                }
-                className="w-full p-3 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40 hover:bg-slate-100 dark:hover:bg-slate-800/60 text-xs text-left text-slate-700 dark:text-slate-300 transition-all flex items-center justify-between group"
-              >
-                <span>How many paid time off days do employees get annually?</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-400 transition-transform group-hover:translate-x-0.5" />
-              </button>
-
-              <button
-                onClick={(e) =>
-                  handleSendMessage(
-                    e,
-                    "What are the expense reimbursement limits for meals during business travel?"
-                  )
-                }
-                className="w-full p-3 rounded-xl border border-slate-200/80 dark:border-slate-800/80 bg-slate-50/60 dark:bg-slate-900/40 hover:bg-slate-100 dark:hover:bg-slate-800/60 text-xs text-left text-slate-700 dark:text-slate-300 transition-all flex items-center justify-between group"
-              >
-                <span>What are the expense reimbursement limits for business travel?</span>
-                <ChevronRight className="w-3.5 h-3.5 text-slate-400 group-hover:text-indigo-400 transition-transform group-hover:translate-x-0.5" />
-              </button>
-            </div>
+      {/* Main Chat Flow Area */}
+      {!hasMessages ? (
+        /* Empty / Welcome State — Perfectly Centered ChatGPT Style */
+        <div className="flex-1 flex flex-col items-center justify-center px-4 max-w-2xl mx-auto w-full my-auto text-center">
+          <div className="w-10 h-10 bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-sm tracking-tighter mb-4 shadow-sm">
+            CA
           </div>
-        ) : (
-          messages.map((message) => {
+
+          <h2 className="text-2xl sm:text-3xl font-medium tracking-tight mb-2 text-neutral-900 dark:text-white">
+            What can I help you find?
+          </h2>
+
+          <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-8 max-w-md">
+            {assistant.description ||
+              `Ask anything grounded strictly in ${assistant.name}'s verified knowledge base.`}
+          </p>
+
+          {/* Primary Centered Input Box (ChatGPT Focus) */}
+          <div className="w-full mb-6">
+            <form
+              onSubmit={(e) => handleSendMessage(e)}
+              className="relative flex items-center w-full shadow-lg"
+            >
+              <textarea
+                ref={textareaRef}
+                rows={2}
+                value={inputText}
+                onChange={(e) => setInputText(e.target.value)}
+                onKeyDown={(e) => {
+                  if (e.key === "Enter" && !e.shiftKey) {
+                    e.preventDefault();
+                    handleSendMessage();
+                  }
+                }}
+                placeholder={`Ask ${assistant.name} a question...`}
+                disabled={isLoading}
+                className="w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] pl-4 pr-12 py-3.5 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 resize-none transition-all"
+                autoFocus
+              />
+
+              <button
+                type="submit"
+                disabled={!inputText.trim() || isLoading}
+                className="absolute right-3.5 bottom-3.5 p-2 rounded-none bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 disabled:opacity-20 transition-all shadow-sm"
+                aria-label="Send"
+              >
+                <ArrowUp className="w-4 h-4" />
+              </button>
+            </form>
+          </div>
+
+          {/* Minimal Quick Starter Prompts */}
+          <div className="w-full grid grid-cols-1 sm:grid-cols-2 gap-2 text-left">
+            <button
+              onClick={(e) =>
+                handleSendMessage(
+                  e,
+                  "What are the official working hours and remote work policies?"
+                )
+              }
+              className="p-3 bg-neutral-50 dark:bg-[#0e0e0e] hover:bg-neutral-100 dark:hover:bg-[#181818] text-xs text-neutral-700 dark:text-neutral-300 transition-colors shadow-xs"
+            >
+              <div className="font-medium text-black dark:text-white mb-0.5">
+                Working Hours Policy
+              </div>
+              <div className="text-[11px] text-neutral-500 truncate">
+                Core hours & home-office allowance
+              </div>
+            </button>
+
+            <button
+              onClick={(e) =>
+                handleSendMessage(
+                  e,
+                  "How many paid time off days do employees get annually and what is parental leave?"
+                )
+              }
+              className="p-3 bg-neutral-50 dark:bg-[#0e0e0e] hover:bg-neutral-100 dark:hover:bg-[#181818] text-xs text-neutral-700 dark:text-neutral-300 transition-colors shadow-xs"
+            >
+              <div className="font-medium text-black dark:text-white mb-0.5">
+                PTO & Parental Leave
+              </div>
+              <div className="text-[11px] text-neutral-500 truncate">
+                Annual vacation & caregiver leave
+              </div>
+            </button>
+          </div>
+        </div>
+      ) : (
+        /* Conversation Messages View */
+        <div className="flex-1 overflow-y-auto px-4 py-16 sm:px-8 space-y-6 max-w-3xl mx-auto w-full">
+          {messages.map((message) => {
             const isUser = message.role === "user";
 
             return (
               <div
                 key={message.id}
-                className={`flex gap-3 max-w-3xl mx-auto ${
-                  isUser ? "justify-end" : "justify-start"
+                className={`flex flex-col space-y-2 ${
+                  isUser ? "items-end" : "items-start"
                 }`}
               >
-                {!isUser && (
-                  <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-500/20 mt-1">
-                    <Bot className="w-4 h-4" />
-                  </div>
-                )}
-
+                {/* Message Bubble (Square, Borderless, Soft Contrast) */}
                 <div
-                  className={`flex flex-col space-y-2 max-w-[85%] sm:max-w-[78%] ${
-                    isUser ? "items-end" : "items-start"
+                  className={`p-4 text-sm leading-relaxed max-w-[90%] sm:max-w-[85%] shadow-xs ${
+                    isUser
+                      ? "bg-neutral-100 dark:bg-[#1c1c1c] text-neutral-900 dark:text-white"
+                      : "bg-transparent text-neutral-900 dark:text-neutral-100"
                   }`}
                 >
-                  {/* Message Bubble */}
-                  <div
-                    className={`p-4 rounded-2xl text-xs sm:text-sm shadow-sm ${
-                      isUser
-                        ? "bg-indigo-600 text-white rounded-tr-sm"
-                        : "bg-slate-100 dark:bg-slate-900/80 text-slate-800 dark:text-slate-100 rounded-tl-sm border border-slate-200/60 dark:border-slate-800/80"
-                    }`}
-                  >
-                    {isUser ? (
-                      <div className="whitespace-pre-wrap">{message.content}</div>
-                    ) : (
-                      renderMessageContent(message.content, message.citations)
-                    )}
-                  </div>
-
-                  {/* Assistant Extra: Citations tray & Grounding note */}
-                  {!isUser && (
-                    <div className="w-full space-y-2 pt-0.5">
-                      {/* Insufficient Support Warning Badge */}
-                      {message.unanswered && (
-                        <div className="inline-flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-amber-500/10 border border-amber-500/20 text-amber-500 text-[11px]">
-                          <AlertTriangle className="w-3.5 h-3.5" />
-                          <span>
-                            Question flagged: Insufficient matching knowledge sources.
-                          </span>
-                        </div>
-                      )}
-
-                      {/* Clickable Citations Tray */}
-                      {message.citations && message.citations.length > 0 && (
-                        <div className="flex flex-wrap items-center gap-1.5 pt-1">
-                          <span className="text-[10px] uppercase font-semibold text-slate-400 mr-1 flex items-center gap-1">
-                            <FileText className="w-3 h-3" />
-                            Sources:
-                          </span>
-                          {message.citations.map((cite) => (
-                            <button
-                              key={cite.chunkId}
-                              onClick={() => handleCitationClick(cite)}
-                              className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md text-[11px] bg-slate-200/70 hover:bg-slate-300 dark:bg-slate-800 dark:hover:bg-slate-700 text-slate-700 dark:text-slate-300 transition-colors border border-slate-300/40 dark:border-slate-700/60"
-                            >
-                              <span className="font-mono text-indigo-400 font-bold">
-                                [{cite.citationIndex}]
-                              </span>
-                              <span className="truncate max-w-[140px]">
-                                {cite.sourceName}
-                              </span>
-                              <span className="text-[10px] text-slate-400">
-                                {Math.round(cite.similarity * 100)}%
-                              </span>
-                            </button>
-                          ))}
-                        </div>
-                      )}
-
-                      {/* Feedback Buttons */}
-                      <div className="flex items-center gap-2 pt-1">
-                        <button
-                          onClick={() => handleFeedback(message.id, "thumbs_up")}
-                          className={`p-1 rounded text-xs transition-colors ${
-                            message.feedback?.rating === "thumbs_up"
-                              ? "text-emerald-400 bg-emerald-500/10"
-                              : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
-                          }`}
-                          title="Accurate and helpful"
-                        >
-                          <ThumbsUp className="w-3.5 h-3.5" />
-                        </button>
-                        <button
-                          onClick={() => handleFeedback(message.id, "thumbs_down")}
-                          className={`p-1 rounded text-xs transition-colors ${
-                            message.feedback?.rating === "thumbs_down"
-                              ? "text-rose-400 bg-rose-500/10"
-                              : "text-slate-400 hover:text-slate-200 hover:bg-slate-800/40"
-                          }`}
-                          title="Inaccurate or unsupported"
-                        >
-                          <ThumbsDown className="w-3.5 h-3.5" />
-                        </button>
-
-                        {message.feedback && (
-                          <span className="text-[10px] text-slate-400">
-                            Feedback recorded
-                          </span>
-                        )}
-                      </div>
-
-                      {/* Feedback Comment Input */}
-                      {feedbackNoteInputId === message.id && (
-                        <div className="flex items-center gap-2 mt-1 w-full max-w-sm">
-                          <input
-                            type="text"
-                            value={feedbackNoteText}
-                            onChange={(e) => setFeedbackNoteText(e.target.value)}
-                            placeholder="What was incorrect or missing?"
-                            className="text-xs px-2.5 py-1 rounded-lg bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-900 dark:text-slate-100 flex-1 focus:outline-none focus:ring-1 focus:ring-indigo-500"
-                            autoFocus
-                            onKeyDown={(e) => {
-                              if (e.key === "Enter") handleSaveFeedbackNote(message.id);
-                            }}
-                          />
-                          <Button
-                            size="xs"
-                            variant="secondary"
-                            onClick={() => handleSaveFeedbackNote(message.id)}
-                          >
-                            Save
-                          </Button>
-                        </div>
-                      )}
-                    </div>
+                  {isUser ? (
+                    <div className="whitespace-pre-wrap">{message.content}</div>
+                  ) : (
+                    renderMessageContent(message.content, message.citations)
                   )}
                 </div>
 
-                {isUser && (
-                  <div className="w-8 h-8 rounded-xl bg-slate-200 dark:bg-slate-800 text-slate-600 dark:text-slate-300 flex items-center justify-center shrink-0 mt-1">
-                    <User className="w-4 h-4" />
+                {/* Assistant Additions: Citations & Feedback */}
+                {!isUser && (
+                  <div className="space-y-2 pl-2">
+                    {/* Unanswered Guardrail Indicator */}
+                    {message.unanswered && (
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-neutral-100 dark:bg-[#161616] text-neutral-600 dark:text-neutral-400">
+                        <AlertCircle className="w-3.5 h-3.5 text-neutral-500" />
+                        <span>Flagged: Insufficient matching documentation.</span>
+                      </div>
+                    )}
+
+                    {/* Citations Buttons */}
+                    {message.citations && message.citations.length > 0 && (
+                      <div className="flex flex-wrap items-center gap-1.5 pt-1">
+                        <span className="text-[11px] font-mono text-neutral-500 mr-1 flex items-center gap-1">
+                          <FileText className="w-3 h-3" /> Sources:
+                        </span>
+                        {message.citations.map((cite) => (
+                          <button
+                            key={cite.chunkId}
+                            onClick={() => handleCitationClick(cite)}
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-neutral-100 dark:bg-[#181818] hover:bg-neutral-200 dark:hover:bg-[#222222] text-neutral-800 dark:text-neutral-200 transition-colors shadow-xs"
+                          >
+                            <span className="font-mono font-bold">
+                              [{cite.citationIndex}]
+                            </span>
+                            <span className="truncate max-w-[130px]">
+                              {cite.sourceName}
+                            </span>
+                            <span className="text-[10px] text-neutral-400 font-mono">
+                              {Math.round(cite.similarity * 100)}%
+                            </span>
+                          </button>
+                        ))}
+                      </div>
+                    )}
+
+                    {/* Feedback Actions */}
+                    <div className="flex items-center gap-2 pt-1">
+                      <button
+                        onClick={() => handleFeedback(message.id, "thumbs_up")}
+                        className={`p-1 text-xs transition-colors ${
+                          message.feedback?.rating === "thumbs_up"
+                            ? "text-black dark:text-white"
+                            : "text-neutral-400 hover:text-black dark:hover:text-white"
+                        }`}
+                        title="Helpful & accurate"
+                      >
+                        <ThumbsUp className="w-3.5 h-3.5" />
+                      </button>
+                      <button
+                        onClick={() => handleFeedback(message.id, "thumbs_down")}
+                        className={`p-1 text-xs transition-colors ${
+                          message.feedback?.rating === "thumbs_down"
+                            ? "text-red-500"
+                            : "text-neutral-400 hover:text-black dark:hover:text-white"
+                        }`}
+                        title="Inaccurate or unsupported"
+                      >
+                        <ThumbsDown className="w-3.5 h-3.5" />
+                      </button>
+                    </div>
+
+                    {/* Feedback Note Input */}
+                    {feedbackNoteInputId === message.id && (
+                      <div className="flex items-center gap-2 mt-1 max-w-sm">
+                        <input
+                          type="text"
+                          value={feedbackNoteText}
+                          onChange={(e) => setFeedbackNoteText(e.target.value)}
+                          placeholder="What was missing or inaccurate?"
+                          className="text-xs px-2.5 py-1 rounded-none border-0 bg-neutral-100 dark:bg-[#161616] text-black dark:text-white flex-1 focus:outline-none"
+                          autoFocus
+                          onKeyDown={(e) => {
+                            if (e.key === "Enter") handleSaveFeedbackNote(message.id);
+                          }}
+                        />
+                        <Button
+                          size="xs"
+                          variant="secondary"
+                          onClick={() => handleSaveFeedbackNote(message.id)}
+                        >
+                          Save
+                        </Button>
+                      </div>
+                    )}
                   </div>
                 )}
               </div>
             );
-          })
-        )}
+          })}
 
-        {/* Loading Indicator */}
-        {isLoading && (
-          <div className="flex gap-3 max-w-3xl mx-auto items-center">
-            <div className="w-8 h-8 rounded-xl bg-indigo-500/20 text-indigo-400 flex items-center justify-center shrink-0 border border-indigo-500/20">
-              <Bot className="w-4 h-4 animate-pulse" />
+          {/* Loading Indicator */}
+          {isLoading && (
+            <div className="p-4 text-xs text-neutral-500 flex items-center gap-2">
+              <span className="inline-block w-2 h-2 rounded-full bg-neutral-400 animate-pulse" />
+              <span>Searching knowledge base and formulating grounded answer...</span>
             </div>
-            <div className="p-3.5 rounded-2xl bg-slate-100 dark:bg-slate-900/80 border border-slate-200/60 dark:border-slate-800/80 flex items-center gap-2 text-xs text-slate-500 dark:text-slate-400">
-              <span className="inline-block w-2 h-2 rounded-full bg-indigo-500 animate-ping" />
-              <span>Retrieving knowledge and formulating grounded response...</span>
-            </div>
-          </div>
-        )}
+          )}
 
-        <div ref={messagesEndRef} />
-      </div>
-
-      {/* Input Bar Area */}
-      <div className="p-4 sm:px-8 border-t border-slate-200/80 dark:border-slate-800 bg-white/80 dark:bg-[#0B0F17]/80 backdrop-blur-md">
-        <form
-          onSubmit={(e) => handleSendMessage(e)}
-          className="max-w-3xl mx-auto relative flex items-center"
-        >
-          <textarea
-            ref={textareaRef}
-            rows={1}
-            value={inputText}
-            onChange={(e) => setInputText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey) {
-                e.preventDefault();
-                handleSendMessage();
-              }
-            }}
-            placeholder={`Ask ${assistant.name} a question...`}
-            disabled={isLoading}
-            className="w-full rounded-2xl bg-slate-50 dark:bg-slate-900/70 border border-slate-200 dark:border-slate-800/80 pl-4 pr-12 py-3 text-xs sm:text-sm text-slate-900 dark:text-slate-100 placeholder:text-slate-400 focus:outline-none focus:ring-2 focus:ring-indigo-500/30 resize-none shadow-sm transition-all"
-          />
-
-          <button
-            type="submit"
-            disabled={!inputText.trim() || isLoading}
-            className="absolute right-2.5 p-2 rounded-xl bg-indigo-600 hover:bg-indigo-500 disabled:opacity-30 disabled:hover:bg-indigo-600 text-white transition-all shadow-sm"
-            aria-label="Send message"
-          >
-            <Send className="w-4 h-4" />
-          </button>
-        </form>
-
-        <div className="max-w-3xl mx-auto flex items-center justify-between text-[11px] text-slate-400 mt-2 px-1">
-          <span>Model: {assistant.model}</span>
-          <span>Prioritizes verified sources with citations</span>
+          <div ref={messagesEndRef} />
         </div>
-      </div>
+      )}
 
-      {/* Citation Details Modal */}
+      {/* Fixed Bottom Centered Input (Active Conversation Mode) */}
+      {hasMessages && (
+        <div className="p-4 bg-white/95 dark:bg-black/95 backdrop-blur-xs w-full max-w-3xl mx-auto">
+          <form
+            onSubmit={(e) => handleSendMessage(e)}
+            className="relative flex items-center w-full shadow-md"
+          >
+            <textarea
+              ref={textareaRef}
+              rows={1}
+              value={inputText}
+              onChange={(e) => setInputText(e.target.value)}
+              onKeyDown={(e) => {
+                if (e.key === "Enter" && !e.shiftKey) {
+                  e.preventDefault();
+                  handleSendMessage();
+                }
+              }}
+              placeholder={`Ask ${assistant.name} a question...`}
+              disabled={isLoading}
+              className="w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] pl-4 pr-12 py-3 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 resize-none transition-all"
+            />
+
+            <button
+              type="submit"
+              disabled={!inputText.trim() || isLoading}
+              className="absolute right-2.5 p-1.5 rounded-none bg-black text-white hover:bg-neutral-800 dark:bg-white dark:text-black dark:hover:bg-neutral-200 disabled:opacity-20 transition-all shadow-sm"
+              aria-label="Send"
+            >
+              <ArrowUp className="w-4 h-4" />
+            </button>
+          </form>
+          <div className="text-[11px] text-neutral-500 text-center mt-1.5 font-mono">
+            {assistant.name} · Prioritizes verified internal sources
+          </div>
+        </div>
+      )}
+
+      {/* Citation Source Preview Modal */}
       <SourceViewerModal
         isOpen={isCitationModalOpen}
         onClose={() => setIsCitationModalOpen(false)}
