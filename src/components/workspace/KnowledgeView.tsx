@@ -67,11 +67,11 @@ export function KnowledgeView({
       let sourceType: SourceType = "txt";
       if (ext === "pdf") sourceType = "pdf";
       else if (ext === "docx") sourceType = "docx";
-      else if (ext === "txt" || ext === "md" || ext === "json" || ext === "csv")
+      else if (ext === "txt" || ext === "md" || ext === "markdown" || ext === "json" || ext === "csv")
         sourceType = "txt";
       else {
         setUnsupportedFileDialog(
-          `Unsupported file type .${ext}. Only PDF, DOCX, and TXT files are supported.`
+          `Unsupported file type .${ext}. Supported formats are PDF, DOCX, TXT, and Markdown (.md).`
         );
         continue;
       }
@@ -174,6 +174,10 @@ export function KnowledgeView({
           chunkIndex: idx,
           text,
           embedding: embeddings[idx],
+          metadata: {
+            title: filename,
+            totalChunks: textChunks.length,
+          },
         }));
 
         setUploadStatusText(`Indexing ${textChunks.length} chunks...`);
@@ -257,8 +261,8 @@ export function KnowledgeView({
       const title = data.title || sourceName;
 
       const textChunks = chunkText(extractedText, {
-        maxChunkSize: 700,
-        chunkOverlap: 100,
+        maxChunkSize: 1200,
+        chunkOverlap: 150,
       });
 
       if (textChunks.length === 0) {
@@ -311,7 +315,11 @@ export function KnowledgeView({
         chunkIndex: idx,
         text,
         embedding: embeddings[idx],
-        metadata: { title },
+        metadata: {
+          title,
+          url: websiteUrl.trim(),
+          totalChunks: textChunks.length,
+        },
       }));
 
       await saveChunks(assistant.id, knowledgeChunks);
@@ -568,8 +576,11 @@ Security protocols require multi-factor authentication (MFA) on all devices acce
                     </span>
                   )}
                   {src.status === "failed" && (
-                    <span className="text-[11px] font-mono text-red-500 flex items-center gap-1">
-                      <AlertCircle className="w-3.5 h-3.5" /> Failed
+                    <span
+                      className="text-[11px] font-mono text-red-500 flex items-center gap-1 max-w-[200px] truncate"
+                      title={src.errorMessage || "Processing failed"}
+                    >
+                      <AlertCircle className="w-3.5 h-3.5 shrink-0" /> Failed{src.errorMessage ? `: ${src.errorMessage}` : ""}
                     </span>
                   )}
 

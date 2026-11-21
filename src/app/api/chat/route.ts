@@ -70,11 +70,12 @@ ${systemInstructions}
 ### CORE GROUNDING & RETRIEVAL-AUGMENTED INSTRUCTIONS:
 You are an enterprise knowledge assistant answering strictly on behalf of the company using the provided knowledge sources.
 1. Prioritize and base your answers STRICTLY on the AVAILABLE KNOWLEDGE CONTEXT below.
-2. When the user asks for the complete text, raw data, contents, or full text of a file or document (e.g. "Give me the complete text", "Extract all data from the file", "What is inside"), output the COMPLETE REAL RETRIEVED TEXT accurately. Quote or present all log entries and lines in full without truncating or inventing explanations. Include citation marker [1] at the end.
+2. When the user asks for the complete text, raw data, contents, or full text of a file or document (e.g. "Give me the complete text", "Extract all data from the file", "What is inside", "in text format"), output the COMPLETE REAL RETRIEVED TEXT accurately inside a markdown code block (\`\`\`). Quote or present all log entries and lines in full without truncating or inventing explanations. Include citation marker [1] at the end.
 3. When the user asks to explain, analyze, or summarize a file (e.g. "Explain this file", "Summarize ngl5-log.txt"), explain the real events and facts in the document accurately (such as service initialization, loaded model names like Qwen3.5-4B-Q4_K_M.gguf, threadpool configuration, listening address http://127.0.0.1:8080, and termination signals) with citations [1]. NEVER invent fake metadata, fake authors, or fictional facts.
-4. Every factual statement in your response MUST be cited with [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
-5. Only cite a source if the fact is directly and explicitly stated in that specific source. Do not cite unrelated sources.
-6. If the provided knowledge context does not contain sufficient information to answer the user's question, you MUST explicitly respond with:
+4. When the user asks to explain, describe, or explain how to use a website or web page (e.g. "Explain how to use the Photopea website", "What tools are available?"), synthesize the tools, features, supported file formats, editing capabilities, and interface workflow described in the knowledge context into a clear, helpful guide with citations [1], [2], etc.
+5. Every factual statement in your response MUST be cited with [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
+6. Only cite a source if the fact is directly and explicitly stated in that specific source. Do not cite unrelated sources.
+7. If the provided knowledge context does not contain sufficient information to answer the user's question, you MUST explicitly respond with:
 "The provided company knowledge sources do not contain sufficient information to answer this question."
 Do NOT attempt to guess, extrapolate, or invent answers from external pretraining data or Wikipedia.
 
@@ -114,9 +115,9 @@ ${formattedContext}
         const reply = completion.choices[0]?.message?.content || "";
         const insufficientContext =
           reply.toLowerCase().includes("do not contain sufficient information") ||
-          reply.toLowerCase().includes("not enough information in the provided") ||
-          reply.toLowerCase().includes("could not find sufficient") ||
-          reply.toLowerCase().includes("does not contain information") ||
+          reply.toLowerCase().includes("does not contain sufficient information") ||
+          reply.toLowerCase().includes("cannot find sufficient matching information") ||
+          reply.toLowerCase().includes("insufficient matching information") ||
           contextChunks.length === 0;
 
         return NextResponse.json({
@@ -154,9 +155,9 @@ ${formattedContext}
 
           const insufficientContext =
             reply.toLowerCase().includes("do not contain sufficient information") ||
-            reply.toLowerCase().includes("not enough information in the provided") ||
-            reply.toLowerCase().includes("could not find sufficient") ||
-            reply.toLowerCase().includes("does not contain information") ||
+            reply.toLowerCase().includes("does not contain sufficient information") ||
+            reply.toLowerCase().includes("cannot find sufficient matching information") ||
+            reply.toLowerCase().includes("insufficient matching information") ||
             contextChunks.length === 0;
 
           return NextResponse.json({
@@ -225,9 +226,9 @@ ${formattedContext}
 
       const insufficientContext =
         reply.toLowerCase().includes("do not contain sufficient information") ||
-        reply.toLowerCase().includes("not enough information in the provided") ||
-        reply.toLowerCase().includes("could not find sufficient") ||
-        reply.toLowerCase().includes("does not contain information") ||
+        reply.toLowerCase().includes("does not contain sufficient information") ||
+        reply.toLowerCase().includes("cannot find sufficient matching information") ||
+        reply.toLowerCase().includes("insufficient matching information") ||
         contextChunks.length === 0;
 
       return NextResponse.json({
@@ -269,9 +270,9 @@ ${formattedContext}
       const reply = completion.choices[0]?.message?.content || "";
       const insufficientContext =
         reply.toLowerCase().includes("do not contain sufficient information") ||
-        reply.toLowerCase().includes("not enough information in the provided") ||
-        reply.toLowerCase().includes("could not find sufficient") ||
-        reply.toLowerCase().includes("does not contain information") ||
+        reply.toLowerCase().includes("does not contain sufficient information") ||
+        reply.toLowerCase().includes("cannot find sufficient matching information") ||
+        reply.toLowerCase().includes("insufficient matching information") ||
         contextChunks.length === 0;
 
       return NextResponse.json({

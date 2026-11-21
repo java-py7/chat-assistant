@@ -68,6 +68,8 @@ export interface KnowledgeChunk {
     pageNumber?: number;
     title?: string;
     section?: string;
+    url?: string;
+    totalChunks?: number;
   };
 }
 

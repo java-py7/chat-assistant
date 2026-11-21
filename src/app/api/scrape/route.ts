@@ -1,7 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import * as cheerio from "cheerio";
 
-
 // Reject private and localhost IPs for SSRF protection
 function isSafeUrl(urlString: string): boolean {
   try {
@@ -87,39 +86,65 @@ export async function POST(req: NextRequest) {
     const html = await response.text();
     const $ = cheerio.load(html);
 
-    // Strip scripts, styles, navigation, footer, ads, hidden elements
+    // 1. Remove unwanted non-content elements and tracking/cookie banners
     $(
-      "script, style, noscript, svg, nav, footer, iframe, header, form, aside, [aria-hidden='true']"
+      "script, style, noscript, svg, iframe, form, [aria-hidden='true'], " +
+      ".cookie, #cookie, [id*='cookie'], [class*='cookie'], [class*='consent'], [id*='consent'], " +
+      "[class*='banner'], .ad, .ads, .advertisement, [class*='popup'], [class*='modal']"
     ).remove();
 
+    // 2. Extract Document Metadata
+    const parsedUrl = new URL(trimmedUrl);
+    const domain = parsedUrl.hostname.replace(/^www\./, "");
     const title =
       $("title").first().text().trim() ||
       $("h1").first().text().trim() ||
-      new URL(trimmedUrl).hostname;
+      domain;
 
-    // Prioritize main content elements if available
-    let mainText = "";
-    const mainEl = $("main, article, #content, .content, #main, .main").first();
-    if (mainEl.length > 0) {
-      mainText = mainEl.text();
-    } else {
-      mainText = $("body").text();
+    const metaDescription =
+      $('meta[name="description"]').attr("content")?.trim() ||
+      $('meta[property="og:description"]').attr("content")?.trim() ||
+      "";
+
+    // 3. Extract Structured Content
+    const contentBlocks: string[] = [];
+
+    // Header block with metadata
+    contentBlocks.push(`# ${title}`);
+    contentBlocks.push(`Source URL: ${trimmedUrl}`);
+    if (metaDescription) {
+      contentBlocks.push(`Summary: ${metaDescription}`);
     }
 
-    // Clean whitespace and normalize
-    const cleaned = mainText
-      .replace(/\r\n/g, "\n")
-      .replace(/\r/g, "\n")
-      .replace(/\t/g, " ")
-      .replace(/[ \u00A0]+/g, " ")
-      .replace(/\n\s*\n/g, "\n\n")
-      .trim();
+    // Traverse structural tags in reading order
+    $("h1, h2, h3, h4, h5, h6, p, li, table").each(function () {
+      const tag = ((this as any).tagName || (this as any).name || "").toLowerCase();
+      const raw = $(this).text().replace(/\s+/g, " ").trim();
+      if (!raw || raw.length < 3) return;
 
-    if (!cleaned || cleaned.length < 50) {
+      if (tag === "h1") contentBlocks.push(`\n## ${raw}`);
+      else if (tag === "h2") contentBlocks.push(`\n### ${raw}`);
+      else if (tag === "h3" || tag === "h4" || tag === "h5" || tag === "h6") contentBlocks.push(`\n#### ${raw}`);
+      else if (tag === "li") contentBlocks.push(`- ${raw}`);
+      else contentBlocks.push(raw);
+    });
+
+    // If structured extraction produced very little, fall back to main/body text
+    let fullText = contentBlocks.join("\n\n").trim();
+    if (fullText.length < 150) {
+      const mainEl = $("main, article, #content, .content, #main, .main").first();
+      const fallbackText = mainEl.length > 0 ? mainEl.text() : $("body").text();
+      fullText = fallbackText.replace(/\s+/g, " ").trim();
+    }
+
+    // Clean up redundant blank lines
+    const cleaned = fullText.replace(/\n{3,}/g, "\n\n").trim();
+
+    if (!cleaned || cleaned.length < 100) {
       return NextResponse.json(
         {
           error:
-            "Could not extract meaningful text from this webpage. It may require JavaScript rendering, login authentication, or has blocked automated requests.",
+            "Could not extract meaningful readable content from this webpage. It may require JavaScript rendering, authentication, or blocked automated extraction.",
         },
         { status: 422 }
       );

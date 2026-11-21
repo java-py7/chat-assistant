@@ -15,8 +15,10 @@ import {
   deleteUnansweredQuery,
 } from "@/lib/storage";
 import {
-  searchKnowledgeChunks,
+  inspectRetrieval,
   generateLocalEmbedding,
+  EvaluatedChunk,
+  SearchMatch,
 } from "@/lib/vector-engine";
 import { formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
@@ -47,7 +49,10 @@ export function TestingPublishingView({
   const [testQuery, setTestQuery] = useState("");
   const [isTesting, setIsTesting] = useState(false);
   const [testResults, setTestResults] = useState<{
-    matches: { chunk: KnowledgeChunk; similarity: number }[];
+    query: string;
+    matches: SearchMatch[];
+    evaluated: EvaluatedChunk[];
+    configuredThreshold: number;
     latencyMs: number;
     passedThreshold: boolean;
   } | null>(null);
@@ -79,48 +84,59 @@ export function TestingPublishingView({
     try {
       const allChunks = await getChunks(assistant.id);
 
+      // Check embedding dimension used by stored chunks
+      const storedDim =
+        allChunks.find((c) => c.embedding && c.embedding.length > 0)?.embedding?.length || 384;
+
       let queryEmbedding: number[] = [];
-      const provider = assistant.modelProvider || "gemini";
-      const activeKey =
-        provider === "openai"
-          ? settings.openaiApiKey
-          : provider === "gemini"
-          ? settings.geminiApiKey
-          : undefined;
 
-      if (activeKey || provider === "local") {
-        try {
-          const embedRes = await fetch("/api/embed", {
-            method: "POST",
-            headers: { "Content-Type": "application/json" },
-            body: JSON.stringify({
-              texts: [testQuery.trim()],
-              provider,
-              apiKey: activeKey,
-              localUrl: settings.localServerUrl,
-            }),
-          });
+      // If stored chunks use local 384-dim embeddings, align query with local embedding directly
+      if (storedDim === 384) {
+        queryEmbedding = generateLocalEmbedding(testQuery.trim(), 384);
+      } else {
+        const provider = assistant.modelProvider || "gemini";
+        const activeKey =
+          provider === "openai"
+            ? settings.openaiApiKey
+            : provider === "gemini"
+            ? settings.geminiApiKey
+            : undefined;
 
-          if (embedRes.ok) {
-            const data = await embedRes.json();
-            if (data.embeddings && data.embeddings[0]) {
-              queryEmbedding = data.embeddings[0];
+        if (activeKey || provider === "local") {
+          try {
+            const embedRes = await fetch("/api/embed", {
+              method: "POST",
+              headers: { "Content-Type": "application/json" },
+              body: JSON.stringify({
+                texts: [testQuery.trim()],
+                provider,
+                apiKey: activeKey,
+                localUrl: settings.localServerUrl,
+              }),
+            });
+
+            if (embedRes.ok) {
+              const data = await embedRes.json();
+              if (data.embeddings && data.embeddings[0] && data.embeddings[0].length === storedDim) {
+                queryEmbedding = data.embeddings[0];
+              }
             }
+          } catch (embedErr) {
+            console.warn("Test remote embedding fallback:", embedErr);
           }
-        } catch (embedErr) {
-          console.warn("Test remote embedding fallback:", embedErr);
+        }
+
+        if (queryEmbedding.length === 0) {
+          queryEmbedding = generateLocalEmbedding(testQuery.trim(), 384);
         }
       }
 
-      if (queryEmbedding.length === 0) {
-        queryEmbedding = generateLocalEmbedding(testQuery.trim());
-      }
-
-      const matches = searchKnowledgeChunks(
+      const threshold = assistant.retrievalSettings.similarityThreshold ?? 0.20;
+      const retrieval = inspectRetrieval(
         queryEmbedding,
         allChunks,
         assistant.retrievalSettings.topK || 4,
-        assistant.retrievalSettings.similarityThreshold || 0.2,
+        threshold,
         testQuery.trim()
       );
 
@@ -128,12 +144,12 @@ export function TestingPublishingView({
       const latencyMs = Math.round(endTime - startTime);
 
       setTestResults({
-        matches,
+        query: testQuery.trim(),
+        matches: retrieval.matches,
+        evaluated: retrieval.evaluated,
+        configuredThreshold: threshold,
         latencyMs,
-        passedThreshold:
-          matches.length > 0 &&
-          matches[0].similarity >=
-            (assistant.retrievalSettings.similarityThreshold || 0.2),
+        passedThreshold: retrieval.matches.length > 0,
       });
     } catch (err) {
       console.error("Test error:", err);
@@ -224,15 +240,18 @@ export function TestingPublishingView({
         </form>
 
         {testResults && (
-          <div className="pt-2 space-y-2">
-            <div className="flex items-center justify-between text-xs font-mono text-neutral-500">
-              <span>
-                STATUS:{" "}
-                {testResults.passedThreshold
-                  ? `PASSED (${testResults.matches.length} MATCHES)`
-                  : "BELOW THRESHOLD"}
-              </span>
-              <span>LATENCY: {testResults.latencyMs}MS</span>
+          <div className="pt-2 space-y-3">
+            <div className="p-2.5 bg-white dark:bg-[#181818] space-y-1 text-xs font-mono text-neutral-500 shadow-xs">
+              <div className="flex flex-wrap items-center justify-between gap-2">
+                <span>QUERY: &quot;{testResults.query}&quot;</span>
+                <span>THRESHOLD: {Math.round(testResults.configuredThreshold * 100)}%</span>
+              </div>
+              <div className="flex flex-wrap items-center justify-between gap-2 pt-1 border-t border-neutral-100 dark:border-neutral-800">
+                <span className={testResults.passedThreshold ? "text-emerald-500 font-medium" : "text-amber-500 font-medium"}>
+                  STATUS: {testResults.passedThreshold ? `PASSED (${testResults.matches.length} ACCEPTED)` : "ALL BELOW THRESHOLD"}
+                </span>
+                <span>LATENCY: {testResults.latencyMs}MS · EVALUATED: {testResults.evaluated.length}</span>
+              </div>
             </div>
 
             {testResults.matches.length === 0 ? (
@@ -241,24 +260,56 @@ export function TestingPublishingView({
               </div>
             ) : (
               <div className="space-y-1.5">
+                <div className="text-[11px] font-mono text-emerald-600 dark:text-emerald-400 font-medium">
+                  ACCEPTED CHUNKS PASSED TO MODEL CONTEXT ({testResults.matches.length}):
+                </div>
                 {testResults.matches.map((match, i) => (
                   <div
                     key={match.chunk.id}
-                    className="p-3 bg-white dark:bg-[#181818] text-xs space-y-1 shadow-xs"
+                    className="p-3 bg-white dark:bg-[#181818] text-xs space-y-1 shadow-xs border-l-2 border-emerald-500"
                   >
                     <div className="flex items-center justify-between font-mono">
                       <span className="font-medium text-black dark:text-white">
                         [{i + 1}] {match.chunk.sourceName} (Chunk #{match.chunk.chunkIndex + 1})
                       </span>
-                      <span className="text-neutral-500">
-                        {Math.round(match.similarity * 100)}% Match
+                      <span className="text-emerald-600 dark:text-emerald-400 font-bold">
+                        {Math.round(match.similarity * 100)}% Score (Accepted)
                       </span>
                     </div>
-                    <p className="text-neutral-600 dark:text-neutral-400 font-mono text-[11px] line-clamp-2">
+                    <p className="text-neutral-600 dark:text-neutral-400 font-mono text-[11px] line-clamp-3">
                       {match.chunk.text}
                     </p>
                   </div>
                 ))}
+              </div>
+            )}
+
+            {/* Display Rejected Chunks with explicit Rejection Reasons */}
+            {testResults.evaluated.some((e) => !e.accepted) && (
+              <div className="space-y-1.5 pt-1">
+                <div className="text-[11px] font-mono text-neutral-500 font-medium">
+                  REJECTED CHUNKS ({testResults.evaluated.filter((e) => !e.accepted).length}):
+                </div>
+                {testResults.evaluated
+                  .filter((e) => !e.accepted)
+                  .map((evalEntry) => (
+                    <div
+                      key={`rej_${evalEntry.chunk.id}`}
+                      className="p-2.5 bg-neutral-50 dark:bg-[#101010] text-[11px] space-y-1 font-mono text-neutral-500"
+                    >
+                      <div className="flex items-center justify-between">
+                        <span className="truncate max-w-[200px] sm:max-w-[280px]">
+                          {evalEntry.chunk.sourceName} (Chunk #{evalEntry.chunk.chunkIndex + 1})
+                        </span>
+                        <span className="text-amber-600 dark:text-amber-500">
+                          {Math.round(evalEntry.similarity * 100)}% Score
+                        </span>
+                      </div>
+                      <div className="text-[10px] text-neutral-400 italic">
+                        Reason: {evalEntry.rejectionReason || "Below threshold"}
+                      </div>
+                    </div>
+                  ))}
               </div>
             )}
           </div>

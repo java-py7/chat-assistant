@@ -41,7 +41,7 @@ export async function POST(req: NextRequest) {
       extractedText = buffer.toString("utf-8");
     } else {
       return NextResponse.json(
-        { error: "Unsupported file type. Please upload a PDF, DOCX, or TXT file." },
+        { error: "Unsupported file type. Supported formats are PDF, DOCX, TXT, and Markdown (.md)." },
         { status: 400 }
       );
     }
