@@ -148,12 +148,80 @@ export function ChatView({
         queryEmbedding = generateLocalEmbedding(query);
       }
 
+      // Check if assistant has any knowledge indexed at all
+      if (allChunks.length === 0) {
+        const noSourcesMessage: Message = {
+          id: generateId("msg"),
+          conversationId: currentConvo.id,
+          assistantId: assistant.id,
+          role: "assistant",
+          content: "This assistant does not have any knowledge sources or documents uploaded yet. Please add documents or approved web URLs in the Knowledge tab before querying.",
+          unanswered: true,
+          createdAt: Date.now(),
+        };
+        saveUnansweredQuery({
+          id: generateId("unans"),
+          assistantId: assistant.id,
+          conversationId: currentConvo.id,
+          query,
+          reason: "no_sources",
+          maxSimilarity: 0,
+          createdAt: Date.now(),
+        });
+        saveMessage(noSourcesMessage);
+        setMessages((prev) => [...prev, noSourcesMessage]);
+        setIsLoading(false);
+        return;
+      }
+
       const matches = searchKnowledgeChunks(
         queryEmbedding,
         allChunks,
         assistant.retrievalSettings.topK || 4,
-        assistant.retrievalSettings.similarityThreshold || 0.2
+        assistant.retrievalSettings.similarityThreshold || 0.20,
+        query
       );
+
+      // Insufficient-Source Guardrail:
+      // If no relevant chunks meet the threshold, do NOT call the model to hallucinate.
+      // Explicitly inform the user and log to unanswered queries.
+      if (matches.length === 0) {
+        const isFileQuery = /\b(file|uploaded|document|doc|pdf|docx|txt)\b/i.test(query);
+        const fileChunks = allChunks.filter((c) => c.sourceType !== "url");
+        let noMatchText = "The assistant's knowledge base does not contain sufficient matching information to answer this question.";
+
+        if (isFileQuery) {
+          if (fileChunks.length === 0) {
+            noMatchText = "No uploaded files were found in this assistant's knowledge base. Please upload your documents in the Knowledge tab.";
+          } else {
+            const uniqueFiles = Array.from(new Set(fileChunks.map((c) => c.sourceName)));
+            noMatchText = `I could not retrieve relevant information from your uploaded document(s) (${uniqueFiles.slice(0, 2).join(", ")}${uniqueFiles.length > 2 ? "..." : ""}) to answer this question. Please verify that the file contains this topic or try rephrasing your query.`;
+          }
+        }
+
+        const noMatchMessage: Message = {
+          id: generateId("msg"),
+          conversationId: currentConvo.id,
+          assistantId: assistant.id,
+          role: "assistant",
+          content: noMatchText,
+          unanswered: true,
+          createdAt: Date.now(),
+        };
+        saveUnansweredQuery({
+          id: generateId("unans"),
+          assistantId: assistant.id,
+          conversationId: currentConvo.id,
+          query,
+          reason: "insufficient_context",
+          maxSimilarity: 0,
+          createdAt: Date.now(),
+        });
+        saveMessage(noMatchMessage);
+        setMessages((prev) => [...prev, noMatchMessage]);
+        setIsLoading(false);
+        return;
+      }
 
       const citations = buildCitations(matches);
       const topSimilarity = matches[0]?.similarity || 0;
@@ -200,14 +268,37 @@ export function ChatView({
         isInsufficient = Boolean(chatData.insufficientContext);
       }
 
-      if (matches.length === 0 || isInsufficient) {
+      // Check if reply explicitly indicated missing context
+      if (
+        replyContent.toLowerCase().includes("do not contain sufficient information") ||
+        replyContent.toLowerCase().includes("not enough information in the provided") ||
+        replyContent.toLowerCase().includes("could not find sufficient") ||
+        replyContent.toLowerCase().includes("does not contain information")
+      ) {
         isInsufficient = true;
+      }
+
+      // Filter citations: Only show citations that the generated answer actually references
+      let activeCitations: Citation[] = [];
+      if (!isInsufficient && citations.length > 0) {
+        const citedNums = new Set(
+          Array.from(replyContent.matchAll(/\[(\d+)\]/g)).map((m) => parseInt(m[1], 10))
+        );
+        if (citedNums.size > 0) {
+          activeCitations = citations.filter((c) => citedNums.has(c.citationIndex));
+        } else {
+          // If no bracket citations were placed in text, keep top matching chunk that was provided
+          activeCitations = [citations[0]];
+        }
+      }
+
+      if (isInsufficient) {
         saveUnansweredQuery({
           id: generateId("unans"),
           assistantId: assistant.id,
           conversationId: currentConvo.id,
           query,
-          reason: matches.length === 0 ? "no_sources" : "insufficient_context",
+          reason: "insufficient_context",
           maxSimilarity: topSimilarity,
           createdAt: Date.now(),
         });
@@ -219,7 +310,7 @@ export function ChatView({
         assistantId: assistant.id,
         role: "assistant",
         content: replyContent,
-        citations: citations.length > 0 ? citations : undefined,
+        citations: activeCitations.length > 0 ? activeCitations : undefined,
         unanswered: isInsufficient,
         createdAt: Date.now(),
       };

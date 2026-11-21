@@ -17,9 +17,9 @@ export function LandingHero({
   onToggleTheme,
 }: LandingHeroProps) {
   return (
-    <div className="relative w-full h-screen max-h-screen overflow-hidden flex flex-col justify-between bg-black text-white select-none">
-      {/* 1. Meaningful Background Image with Slow Subtle Motion */}
-      <div className="absolute inset-0 z-0 overflow-hidden pointer-events-none">
+    <div className="relative w-full min-h-screen lg:h-screen lg:max-h-screen overflow-y-auto lg:overflow-hidden flex flex-col justify-between bg-black text-white">
+      {/* 1. Fixed Abstract Background Image with Smooth Floating Motion */}
+      <div className="fixed inset-0 z-0 overflow-hidden pointer-events-none">
         <motion.img
           src="/assets/landing-bg.png"
           alt="Abstract Black Knowledge Background"
@@ -44,7 +44,7 @@ export function LandingHero({
         initial={{ opacity: 0, y: -15 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.5, ease: "easeOut" }}
-        className="relative z-10 w-full px-6 py-5 sm:px-12 flex items-center justify-between"
+        className="relative z-10 w-full px-4 sm:px-8 lg:px-12 py-4 sm:py-5 flex items-center justify-between shrink-0"
       >
         <div className="flex items-center gap-3">
           <div className="w-8 h-8 flex items-center justify-center p-0.5 shadow-md bg-white/10 dark:bg-white/10 backdrop-blur-xs">
@@ -89,13 +89,13 @@ export function LandingHero({
       </motion.header>
 
       {/* Main Hero Container */}
-      <main className="relative z-10 max-w-4xl mx-auto px-6 text-center my-auto py-2 sm:py-6">
+      <main className="relative z-10 max-w-4xl mx-auto px-4 sm:px-6 text-center my-auto py-8 sm:py-10 lg:py-4 flex-1 flex flex-col justify-center shrink-0">
         {/* Animated Badge */}
         <motion.div
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.1 }}
-          className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 text-neutral-200 text-xs font-mono mb-5 shadow-xs"
+          className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 text-neutral-200 text-xs font-mono mb-5 shadow-xs mx-auto"
         >
           <Sparkles className="w-3.5 h-3.5 text-neutral-300" />
           <span>Grounded Company Intelligence & Assistant Studio</span>
@@ -106,7 +106,7 @@ export function LandingHero({
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.2 }}
-          className="text-4xl sm:text-6xl md:text-7xl font-medium tracking-tight text-white leading-[1.08] mb-5 drop-shadow-md"
+          className="text-3xl sm:text-5xl md:text-6xl lg:text-7xl font-medium tracking-tight text-white leading-[1.12] lg:leading-[1.08] mb-4 sm:mb-5 drop-shadow-md"
         >
           Company knowledge,{" "}
           <span className="text-neutral-300 italic font-serif">
@@ -119,7 +119,7 @@ export function LandingHero({
           initial={{ opacity: 0, y: 15 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.5, delay: 0.3 }}
-          className="text-sm sm:text-base md:text-lg text-neutral-300 max-w-2xl mx-auto leading-relaxed mb-8 font-normal drop-shadow-sm"
+          className="text-xs sm:text-base md:text-lg text-neutral-300 max-w-2xl mx-auto leading-relaxed mb-6 sm:mb-8 font-normal drop-shadow-sm px-2"
         >
           Build dedicated AI assistants grounded in company documents, PDFs, DOCX files, and approved web sources. Zero hallucinations, verifiable source citations, and local runtime support.
         </motion.p>
@@ -129,7 +129,7 @@ export function LandingHero({
           initial={{ opacity: 0, scale: 0.95 }}
           animate={{ opacity: 1, scale: 1 }}
           transition={{ duration: 0.4, delay: 0.4 }}
-          className="flex flex-col items-center justify-center gap-3 mb-10"
+          className="flex flex-col items-center justify-center gap-3 mb-8 sm:mb-10"
         >
           <motion.div whileHover={{ scale: 1.02 }} whileTap={{ scale: 0.98 }}>
             <Button
@@ -141,7 +141,7 @@ export function LandingHero({
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </motion.div>
-          <span className="text-[11px] font-mono text-neutral-400">
+          <span className="text-[11px] font-mono text-neutral-400 px-4 text-center">
             Local & IndexedDB Persistence · Dynamic API & Ollama Discovery · No External Database
           </span>
         </motion.div>
@@ -151,7 +151,7 @@ export function LandingHero({
           initial={{ opacity: 0, y: 20 }}
           animate={{ opacity: 1, y: 0 }}
           transition={{ duration: 0.6, delay: 0.5 }}
-          className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left"
+          className="grid grid-cols-1 sm:grid-cols-3 gap-3 max-w-3xl mx-auto text-left mb-6 lg:mb-0 w-full"
         >
           <div className="p-3.5 bg-black/40 hover:bg-black/60 transition-colors shadow-sm backdrop-blur-xs">
             <div className="flex items-center justify-between mb-2">
@@ -205,7 +205,7 @@ export function LandingHero({
         initial={{ opacity: 0 }}
         animate={{ opacity: 1 }}
         transition={{ duration: 0.5, delay: 0.6 }}
-        className="relative z-10 w-full px-6 py-4 flex flex-wrap items-center justify-between text-xs text-neutral-400 font-mono drop-shadow-xs"
+        className="relative z-10 w-full px-4 sm:px-8 lg:px-12 py-6 lg:py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400 font-mono drop-shadow-xs shrink-0"
       >
         <span>ChatAssistant Enterprise Knowledge Builder</span>
         <div className="flex items-center gap-4">

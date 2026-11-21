@@ -26,30 +26,38 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ error: "messages array is required" }, { status: 400 });
     }
 
-    // Build context string from retrieved chunks
-    let formattedContext = "";
-    if (contextChunks.length > 0) {
-      formattedContext = contextChunks
-        .map(
-          (c: ContextChunk, i: number) =>
-            `[Source ${i + 1}: ${c.sourceName}]\n${c.text}`
-        )
-        .join("\n\n---\n\n");
+    // Insufficient-Source Guardrail: If no context chunks were retrieved, do NOT call the model.
+    if (!contextChunks || contextChunks.length === 0) {
+      return NextResponse.json({
+        success: true,
+        reply: "The provided company knowledge sources do not contain sufficient information to answer this question.",
+        insufficientContext: true,
+      });
     }
+
+    // Build context string from retrieved chunks with clear source identification
+    const formattedContext = contextChunks
+      .map(
+        (c: ContextChunk, i: number) =>
+          `[Source ${i + 1}: ${c.sourceName} (${c.sourceType === "url" ? "Web Page" : "Uploaded Document"})]\n${c.text}`
+      )
+      .join("\n\n---\n\n");
 
     const groundInstructions = `
 ${systemInstructions}
 
 ### CORE GROUNDING & RETRIEVAL-AUGMENTED INSTRUCTIONS:
-You are answering questions on behalf of the company using the provided knowledge sources.
-1. Prioritize the company knowledge provided below. Base your answers strictly on this context.
-2. Whenever you state facts from the context, include citation markers such as [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
-3. GROUNDING ENFORCEMENT: If the provided knowledge sources do not contain sufficient information to answer the user's question, you MUST clearly state:
+You are an enterprise knowledge assistant answering strictly on behalf of the company using the provided knowledge sources.
+1. Prioritize and base your answers STRICTLY on the AVAILABLE KNOWLEDGE CONTEXT below.
+2. When the user asks about the contents, text, or summary of an uploaded file or document, return the REAL retrieved text and facts accurately. NEVER invent file contents, fake sections, fake policies, fake authors, or fake metadata.
+3. Every factual statement in your response MUST be cited with [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
+4. Only cite a source if the fact is directly and explicitly stated in that specific source. Do not cite unrelated sources.
+5. If the provided knowledge context does not contain sufficient information to answer the user's question, you MUST explicitly respond with:
 "The provided company knowledge sources do not contain sufficient information to answer this question."
-Do NOT fabricate, guess, extrapolate, or invent internal company facts, policies, dates, or contact details.
+Do NOT attempt to guess, extrapolate, or invent answers from external pretraining data.
 
 ### AVAILABLE KNOWLEDGE CONTEXT:
-${formattedContext ? formattedContext : "(No knowledge sources were matched for this query)"}
+${formattedContext}
 `.trim();
 
     const isLocal = provider === "local" || Boolean(localUrl && !apiKey);
@@ -85,6 +93,8 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
         const insufficientContext =
           reply.toLowerCase().includes("do not contain sufficient information") ||
           reply.toLowerCase().includes("not enough information in the provided") ||
+          reply.toLowerCase().includes("could not find sufficient") ||
+          reply.toLowerCase().includes("does not contain information") ||
           contextChunks.length === 0;
 
         return NextResponse.json({
@@ -123,6 +133,8 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
           const insufficientContext =
             reply.toLowerCase().includes("do not contain sufficient information") ||
             reply.toLowerCase().includes("not enough information in the provided") ||
+            reply.toLowerCase().includes("could not find sufficient") ||
+            reply.toLowerCase().includes("does not contain information") ||
             contextChunks.length === 0;
 
           return NextResponse.json({
@@ -178,7 +190,7 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
             role: "model",
             parts: [
               {
-                text: "Understood. I will strictly prioritize the provided company knowledge sources, cite them as [1], [2], etc., and clearly state if the sources do not contain sufficient information.",
+                text: "Understood. I will strictly prioritize the provided company knowledge sources, quote and summarize actual file contents faithfully without hallucinating, cite them as [1], [2], etc., and clearly state if the sources do not contain sufficient information.",
               },
             ],
           },
@@ -192,6 +204,8 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
       const insufficientContext =
         reply.toLowerCase().includes("do not contain sufficient information") ||
         reply.toLowerCase().includes("not enough information in the provided") ||
+        reply.toLowerCase().includes("could not find sufficient") ||
+        reply.toLowerCase().includes("does not contain information") ||
         contextChunks.length === 0;
 
       return NextResponse.json({
@@ -234,6 +248,8 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
       const insufficientContext =
         reply.toLowerCase().includes("do not contain sufficient information") ||
         reply.toLowerCase().includes("not enough information in the provided") ||
+        reply.toLowerCase().includes("could not find sufficient") ||
+        reply.toLowerCase().includes("does not contain information") ||
         contextChunks.length === 0;
 
       return NextResponse.json({

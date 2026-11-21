@@ -120,7 +120,8 @@ export function TestingPublishingView({
         queryEmbedding,
         allChunks,
         assistant.retrievalSettings.topK || 4,
-        assistant.retrievalSettings.similarityThreshold || 0.2
+        assistant.retrievalSettings.similarityThreshold || 0.2,
+        testQuery.trim()
       );
 
       const endTime = performance.now();
