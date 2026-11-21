@@ -118,27 +118,30 @@ ${formattedContext}
     const isGemini = provider === "gemini" || (model.startsWith("gemini") && !isLocal);
     const isOpenAI = provider === "openai" || (model.startsWith("gpt") && !isLocal);
 
-    // 1. Local Model Runtime (Ollama / Local Server)
+    // 1. Universal Local / Custom Model Runtime (OpenAI-Compatible: LM Studio, llama.cpp, Ollama, vLLM)
     if (isLocal) {
-      const baseUrl = (localUrl || "http://localhost:11434").replace(/\/$/, "");
+      const rawUrl = (localUrl || "http://localhost:1234/v1").trim();
+      const cleanUrl = rawUrl.replace(/\/+$/, "");
+      const baseURL = cleanUrl.endsWith("/v1") ? cleanUrl : `${cleanUrl}/v1`;
+
+      const localMessages = [
+        { role: "system" as const, content: groundInstructions },
+        ...messages.map((m: { role: string; content: string }) => ({
+          role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant",
+          content: m.content,
+        })),
+      ];
 
       try {
-        // Attempt OpenAI-compatible endpoint first (/v1/chat/completions)
+        // Primary: Standard OpenAI-compatible /chat/completions endpoint
         const localClient = new OpenAI({
-          baseURL: `${baseUrl}/v1`,
-          apiKey: "local-no-key-required",
+          baseURL,
+          apiKey: apiKey && apiKey.trim().length > 0 ? apiKey.trim() : "local-no-key-required",
+          timeout: 60000,
         });
 
-        const localMessages = [
-          { role: "system" as const, content: groundInstructions },
-          ...messages.map((m: { role: string; content: string }) => ({
-            role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant",
-            content: m.content,
-          })),
-        ];
-
         const completion = await localClient.chat.completions.create({
-          model: model || "llama3",
+          model: model || "local-model",
           temperature: 0.0,
           messages: localMessages,
         });
@@ -158,10 +161,48 @@ ${formattedContext}
           reply,
           insufficientContext,
         });
-      } catch (openAiCompatErr) {
-        // Fallback to Ollama native chat endpoint (/api/chat)
+      } catch (openAiErr: any) {
+        console.warn("OpenAI-compatible local inference attempt failed:", openAiErr?.message);
+
+        // Fallback A: Direct POST to {cleanUrl}/chat/completions without /v1 if baseURL had /v1
+        if (cleanUrl.endsWith("/v1")) {
+          const directUrl = `${cleanUrl.replace(/\/v1$/, "")}/chat/completions`;
+          try {
+            const directHeaders: Record<string, string> = { "Content-Type": "application/json" };
+            if (apiKey && apiKey.trim().length > 0) directHeaders["Authorization"] = `Bearer ${apiKey.trim()}`;
+
+            const directRes = await fetch(directUrl, {
+              method: "POST",
+              headers: directHeaders,
+              body: JSON.stringify({
+                model: model || "local-model",
+                messages: localMessages,
+                temperature: 0.0,
+              }),
+              signal: AbortSignal.timeout(60000),
+            });
+
+            if (directRes.ok) {
+              const data = await directRes.json();
+              const reply = data.choices?.[0]?.message?.content || "";
+              const hasBracketCitation = /\[\d+\]/.test(reply);
+              const insufficientContext =
+                !hasBracketCitation &&
+                (reply.toLowerCase().includes("do not contain sufficient information") ||
+                 reply.toLowerCase().includes("does not contain sufficient information") ||
+                 reply.toLowerCase().includes("cannot find sufficient matching information") ||
+                 reply.toLowerCase().includes("insufficient matching information") ||
+                 contextChunks.length === 0);
+
+              return NextResponse.json({ success: true, reply, insufficientContext });
+            }
+          } catch {}
+        }
+
+        // Fallback B: Legacy Ollama endpoint ({cleanUrl}/api/chat)
         try {
-          const ollamaRes = await fetch(`${baseUrl}/api/chat`, {
+          const ollamaUrl = `${cleanUrl.replace(/\/v1$/, "")}/api/chat`;
+          const ollamaRes = await fetch(ollamaUrl, {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
@@ -176,40 +217,53 @@ ${formattedContext}
                 })),
               ],
             }),
+            signal: AbortSignal.timeout(60000),
           });
 
-          if (!ollamaRes.ok) {
-            const errData = await ollamaRes.text();
-            throw new Error(`Ollama chat error (${ollamaRes.status}): ${errData}`);
+          if (ollamaRes.ok) {
+            const ollamaData = await ollamaRes.json();
+            const reply = ollamaData?.message?.content || "";
+            const hasBracketCitation = /\[\d+\]/.test(reply);
+            const insufficientContext =
+              !hasBracketCitation &&
+              (reply.toLowerCase().includes("do not contain sufficient information") ||
+               reply.toLowerCase().includes("does not contain sufficient information") ||
+               reply.toLowerCase().includes("cannot find sufficient matching information") ||
+               reply.toLowerCase().includes("insufficient matching information") ||
+               contextChunks.length === 0);
+
+            return NextResponse.json({
+              success: true,
+              reply,
+              insufficientContext,
+            });
           }
+        } catch {}
 
-          const ollamaData = await ollamaRes.json();
-          const reply = ollamaData?.message?.content || "";
+        // Format understandable, actionable error messages
+        const errMsg = openAiErr?.message || String(openAiErr);
+        const status = openAiErr?.status;
 
-          const hasBracketCitation = /\[\d+\]/.test(reply);
-          const insufficientContext =
-            !hasBracketCitation &&
-            (reply.toLowerCase().includes("do not contain sufficient information") ||
-             reply.toLowerCase().includes("does not contain sufficient information") ||
-             reply.toLowerCase().includes("cannot find sufficient matching information") ||
-             reply.toLowerCase().includes("insufficient matching information") ||
-             contextChunks.length === 0);
-
-          return NextResponse.json({
-            success: true,
-            reply,
-            insufficientContext,
-          });
-        } catch (ollamaErr: unknown) {
-          console.error("Local inference error:", ollamaErr);
-          const msg = ollamaErr instanceof Error ? ollamaErr.message : "Failed to connect to local model";
-          return NextResponse.json(
-            {
-              error: `Local inference failed at ${baseUrl}: ${msg}. Please ensure your local server is running and the model '${model}' is loaded.`,
-            },
-            { status: 502 }
-          );
+        let friendlyError = `Connection failed to local server at ${rawUrl}.`;
+        if (status === 401 || status === 403) {
+          friendlyError = `Authentication error (${status}) at ${rawUrl}. Please check your API key / Bearer token in Settings.`;
+        } else if (status === 404) {
+          friendlyError = `Endpoint or model not found (404) at ${rawUrl}. Ensure model '${model}' is loaded in your local runtime and the URL path includes /v1 (e.g. http://localhost:1234/v1).`;
+        } else if (errMsg.includes("ECONNREFUSED") || errMsg.includes("fetch failed")) {
+          friendlyError = `Connection refused at ${rawUrl}. Ensure your local server (LM Studio, llama.cpp, Ollama, vLLM, etc.) is running and listening on this port.`;
+        } else if (errMsg.includes("timeout") || errMsg.includes("aborted")) {
+          friendlyError = `Local model request timed out after 60 seconds at ${rawUrl}. The model may still be loading or generating slowly.`;
+        } else {
+          friendlyError = `Local inference error: ${errMsg}. Please verify that your local server is active and model '${model}' is ready.`;
         }
+
+        return NextResponse.json(
+          {
+            error: friendlyError,
+            details: errMsg,
+          },
+          { status: status && status >= 400 && status < 600 ? status : 502 }
+        );
       }
     }
 

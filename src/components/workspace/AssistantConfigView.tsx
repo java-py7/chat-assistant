@@ -174,11 +174,19 @@ export function AssistantConfigView({
                     {m.name} ({m.provider.toUpperCase()})
                   </option>
                 ))}
+                {selectedModel && !availableModels.some((m) => m.id === selectedModel) && (
+                  <option value={selectedModel}>
+                    {selectedModel} ({selectedProvider.toUpperCase()})
+                  </option>
+                )}
               </select>
             ) : (
-              <div className="p-2.5 bg-white dark:bg-[#181818] text-xs text-neutral-500">
-                <span>Model: {selectedModel}</span>
-              </div>
+              <Input
+                value={selectedModel}
+                onChange={(e) => setSelectedModel(e.target.value)}
+                placeholder="Enter model identifier"
+                className="text-xs font-mono"
+              />
             )}
           </div>
 

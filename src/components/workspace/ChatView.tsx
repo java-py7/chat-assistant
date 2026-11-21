@@ -165,6 +165,8 @@ export function ChatView({
           ? settings.openaiApiKey
           : currentProvider === "gemini"
           ? settings.geminiApiKey
+          : currentProvider === "local"
+          ? settings.localApiKey
           : undefined;
 
       if (storedDim === 384) {

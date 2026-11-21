@@ -145,7 +145,7 @@ export function LandingHero({
               Create Assistant
             </div>
             <div className="text-[11px] text-neutral-400 leading-snug">
-              Set role, persona, and dynamically connect Gemini, OpenAI, or local Ollama.
+              Set role, persona, and dynamically connect Gemini, OpenAI, or any local LLM.
             </div>
           </div>
 

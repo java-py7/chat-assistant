@@ -125,7 +125,9 @@ export interface AppSettings {
   theme: 'dark' | 'light';
   geminiApiKey: string;
   openaiApiKey: string;
-  localServerUrl: string; // e.g. http://localhost:11434
+  localServerUrl: string; // e.g. http://localhost:1234/v1
+  localApiKey?: string; // Optional auth token or API key for local server
+  localCustomModel?: string; // Optional manually specified local model ID
   activeProvider: ModelProvider;
   discoveredModels: AvailableModel[];
 }

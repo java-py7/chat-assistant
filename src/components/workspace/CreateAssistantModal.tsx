@@ -210,12 +210,17 @@ export function CreateAssistantModal({
                   {m.name} ({m.provider.toUpperCase()})
                 </option>
               ))}
+              {selectedModel && !availableModels.some((m) => m.id === selectedModel) && (
+                <option value={selectedModel}>
+                  {selectedModel} ({selectedProvider.toUpperCase()})
+                </option>
+              )}
             </select>
           ) : (
             <div className="p-3 bg-neutral-100 dark:bg-[#141414] text-xs space-y-2">
               <div className="flex items-center gap-2 text-neutral-600 dark:text-neutral-400">
                 <AlertCircle className="w-4 h-4 shrink-0 text-neutral-500" />
-                <span>No models fetched yet. Configure Gemini, OpenAI, or local Ollama runtime to populate genuine models.</span>
+                <span>No models fetched yet. Configure Gemini, OpenAI, or a local OpenAI-compatible runtime (LM Studio, llama.cpp, Ollama, vLLM) in Settings to populate genuine models.</span>
               </div>
               <Button
                 type="button"

@@ -58,18 +58,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, embeddings });
     }
 
-    // 3. Local Model Embeddings (Ollama / Local Server)
+    // 3. Local Model Embeddings (Universal Local / Custom OpenAI-Compatible Server)
     if (provider === "local") {
-      const baseUrl = (localUrl || "http://localhost:11434").replace(/\/$/, "");
+      const rawUrl = (localUrl || "http://localhost:1234/v1").trim();
+      const cleanUrl = rawUrl.replace(/\/+$/, "");
+      const baseURL = cleanUrl.endsWith("/v1") ? cleanUrl : `${cleanUrl}/v1`;
 
       try {
         const localClient = new OpenAI({
-          baseURL: `${baseUrl}/v1`,
-          apiKey: "local-no-key-required",
+          baseURL,
+          apiKey: apiKey && apiKey.trim().length > 0 ? apiKey.trim() : "local-no-key-required",
+          timeout: 15000,
         });
 
         const response = await localClient.embeddings.create({
-          model: model || "nomic-embed-text",
+          model: model || "text-embedding-nomic-embed-text-v1.5",
           input: texts.map((t: string) => t.slice(0, 4000)),
         });
 

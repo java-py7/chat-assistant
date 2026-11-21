@@ -100,10 +100,21 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, models: chatModels });
     }
 
-    // 3. Local Inference (Ollama / Local OpenAI-Compatible Server)
+    // 3. Local / Custom OpenAI-Compatible Server Models Fetching
     if (provider === "local") {
-      const rawUrl = (localUrl || "http://localhost:11434").trim();
-      const baseUrl = rawUrl.replace(/\/$/, "");
+      const rawUrl = (localUrl || "http://localhost:1234/v1").trim();
+      const cleanUrl = rawUrl.replace(/\/+$/, "");
+
+      // Determine candidate endpoints for OpenAI-compatible model discovery
+      const candidateUrls: string[] = [];
+      if (cleanUrl.endsWith("/v1")) {
+        candidateUrls.push(`${cleanUrl}/models`);
+        candidateUrls.push(`${cleanUrl.replace(/\/v1$/, "")}/models`);
+      } else {
+        candidateUrls.push(`${cleanUrl}/v1/models`);
+        candidateUrls.push(`${cleanUrl}/models`);
+        candidateUrls.push(`${cleanUrl}/api/tags`); // Legacy Ollama fallback
+      }
 
       let fetchedModels: Array<{
         id: string;
@@ -112,67 +123,108 @@ export async function POST(req: NextRequest) {
         provider: "local";
       }> = [];
 
-      let errorMessages: string[] = [];
+      let lastErrorStatus: number | null = null;
+      let lastErrorMessage: string = "";
 
-      // Try Ollama native endpoint (/api/tags)
-      try {
-        const ollamaRes = await fetch(`${baseUrl}/api/tags`, {
-          signal: AbortSignal.timeout(6000),
-        });
-
-        if (ollamaRes.ok) {
-          const data = await ollamaRes.json();
-          if (data?.models && Array.isArray(data.models) && data.models.length > 0) {
-            fetchedModels = data.models.map(
-              (m: { name: string; details?: { parameter_size?: string } }) => ({
-                id: m.name,
-                name: m.name,
-                description: m.details?.parameter_size
-                  ? `Local ${m.details.parameter_size} parameter model`
-                  : "Local Ollama model",
-                provider: "local" as const,
-              })
-            );
-          }
-        } else {
-          errorMessages.push(`Ollama /api/tags returned status ${ollamaRes.status}`);
-        }
-      } catch (err: unknown) {
-        const msg = err instanceof Error ? err.message : "Connection failed";
-        errorMessages.push(`Ollama /api/tags: ${msg}`);
+      const headers: Record<string, string> = {
+        "Content-Type": "application/json",
+      };
+      if (apiKey && typeof apiKey === "string" && apiKey.trim().length > 0) {
+        headers["Authorization"] = `Bearer ${apiKey.trim()}`;
       }
 
-      // If Ollama didn't return models, try OpenAI-compatible endpoint (/v1/models)
-      if (fetchedModels.length === 0) {
+      for (const targetUrl of candidateUrls) {
         try {
-          const v1Res = await fetch(`${baseUrl}/v1/models`, {
-            signal: AbortSignal.timeout(6000),
+          const res = await fetch(targetUrl, {
+            method: "GET",
+            headers,
+            signal: AbortSignal.timeout(8000),
           });
 
-          if (v1Res.ok) {
-            const data = await v1Res.json();
-            if (data?.data && Array.isArray(data.data) && data.data.length > 0) {
-              fetchedModels = data.data.map((m: { id: string }) => ({
-                id: m.id,
-                name: m.id,
-                description: "Local inference model",
-                provider: "local" as const,
-              }));
-            }
-          } else {
-            errorMessages.push(`/v1/models returned status ${v1Res.status}`);
+          if (!res.ok) {
+            lastErrorStatus = res.status;
+            lastErrorMessage = `HTTP ${res.status}: ${res.statusText}`;
+            continue;
+          }
+
+          const data = await res.json();
+
+          // Format A: Standard OpenAI { object: "list", data: [ { id: "..." } ] }
+          if (data?.data && Array.isArray(data.data) && data.data.length > 0) {
+            fetchedModels = data.data
+              .map((m: any) => {
+                const id = typeof m === "string" ? m : m.id || m.name || "";
+                if (!id) return null;
+                return {
+                  id,
+                  name: m.name || id,
+                  description: m.owned_by
+                    ? `OpenAI-compatible (${m.owned_by})`
+                    : "Local OpenAI-compatible model",
+                  provider: "local" as const,
+                };
+              })
+              .filter((item: any): item is { id: string; name: string; description: string; provider: "local" } => Boolean(item && item.id));
+            if (fetchedModels.length > 0) break;
+          }
+
+          // Format B: Array of models [ { id: "..." } ] or [ "model-id" ]
+          if (Array.isArray(data) && data.length > 0) {
+            fetchedModels = data
+              .map((m: any) => {
+                const id = typeof m === "string" ? m : m.id || m.name || "";
+                if (!id) return null;
+                return {
+                  id,
+                  name: m.name || id,
+                  description: "Local model",
+                  provider: "local" as const,
+                };
+              })
+              .filter((item: any): item is { id: string; name: string; description: string; provider: "local" } => Boolean(item && item.id));
+            if (fetchedModels.length > 0) break;
+          }
+
+          // Format C: Ollama models object { models: [ { name: "..." } ] }
+          if (data?.models && Array.isArray(data.models) && data.models.length > 0) {
+            fetchedModels = data.models
+              .map((m: any) => {
+                const id = m.name || m.id || "";
+                if (!id) return null;
+                return {
+                  id,
+                  name: id,
+                  description: m.details?.parameter_size
+                    ? `${m.details.parameter_size} parameter model`
+                    : "Local model",
+                  provider: "local" as const,
+                };
+              })
+              .filter((item: any): item is { id: string; name: string; description: string; provider: "local" } => Boolean(item && item.id));
+            if (fetchedModels.length > 0) break;
           }
         } catch (err: unknown) {
           const msg = err instanceof Error ? err.message : "Connection failed";
-          errorMessages.push(`/v1/models: ${msg}`);
+          lastErrorMessage = msg;
         }
       }
 
       if (fetchedModels.length === 0) {
+        let userAdvice = `Could not connect to local model runtime at ${rawUrl}.`;
+        if (lastErrorStatus === 401 || lastErrorStatus === 403) {
+          userAdvice = `Authentication required (${lastErrorStatus}) at ${rawUrl}. Please provide an API key or Bearer token in Settings.`;
+        } else if (lastErrorStatus === 404) {
+          userAdvice = `Models route not found (404) at ${rawUrl}. Verify that your local server (e.g. LM Studio, llama.cpp, Ollama, vLLM) exposes a /models endpoint, or enter your model name manually.`;
+        } else if (lastErrorMessage.includes("fetch failed") || lastErrorMessage.includes("ECONNREFUSED")) {
+          userAdvice = `Connection refused at ${rawUrl}. Please verify your local LLM server is actively running and listening on this host and port.`;
+        } else if (lastErrorMessage.includes("timeout")) {
+          userAdvice = `Connection to ${rawUrl} timed out after 8 seconds. Please ensure your local server is responsive.`;
+        }
+
         return NextResponse.json(
           {
-            error: `Could not connect to local inference server at ${baseUrl}. Please ensure your local server (e.g. Ollama or LM Studio) is running and accessible.`,
-            details: errorMessages,
+            error: userAdvice,
+            details: lastErrorMessage,
           },
           { status: 502 }
         );
