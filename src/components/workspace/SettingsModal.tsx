@@ -4,6 +4,12 @@ import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
 import { AppSettings, AvailableModel, ModelProvider } from "@/types/assistant";
 import {
+  normalizeLocalEndpoint,
+  discoverLocalModelsDirect,
+  executeLocalChatDirect,
+  formatLocalError,
+} from "@/lib/localRuntime";
+import {
   Check,
   AlertCircle,
   RefreshCw,
@@ -32,13 +38,17 @@ export function SettingsModal({
   const [geminiApiKey, setGeminiApiKey] = useState(settings.geminiApiKey || "");
   const [openaiApiKey, setOpenaiApiKey] = useState(settings.openaiApiKey || "");
   const [localServerUrl, setLocalServerUrl] = useState(
-    settings.localServerUrl || "http://localhost:1234/v1"
+    settings.localServerUrl || "http://127.0.0.1:8080"
   );
   const [localApiKey, setLocalApiKey] = useState(settings.localApiKey || "");
   const [localCustomModel, setLocalCustomModel] = useState(settings.localCustomModel || "");
   const [localSelectedModel, setLocalSelectedModel] = useState<string>(() => {
-    const firstLocal = settings.discoveredModels?.find((m) => m.provider === "local");
-    return firstLocal?.id || settings.localCustomModel || "";
+    return (
+      settings.localSelectedModel ||
+      settings.discoveredModels?.find((m) => m.provider === "local")?.id ||
+      settings.localCustomModel ||
+      ""
+    );
   });
 
   const [discoveredModels, setDiscoveredModels] = useState<AvailableModel[]>(
@@ -77,27 +87,61 @@ export function SettingsModal({
     const localUrl = provider === "local" ? localServerUrl.trim() : undefined;
 
     try {
-      const res = await fetch("/api/models", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({ provider, apiKey, localUrl }),
-      });
+      let models: AvailableModel[] = [];
 
-      const data = await res.json();
+      // For local models: Try direct client-side fetch first (avoids Vercel cloud serverless boundary)
+      if (provider === "local") {
+        try {
+          models = await discoverLocalModelsDirect({
+            localUrl,
+            apiKey,
+            timeoutMs: 8000,
+          });
+        } catch (directErr) {
+          console.warn("Direct client model discovery failed, falling back to server route:", directErr);
+          // Fallback to /api/models server route
+          const res = await fetch("/api/models", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ provider, apiKey, localUrl }),
+          });
 
-      if (!res.ok) {
-        throw new Error(data.error || `Failed to fetch models for ${provider}`);
+          const data = await res.json();
+          if (!res.ok) {
+            throw new Error(data.error || `Failed to fetch models for ${provider}`);
+          }
+          if (data.models && Array.isArray(data.models)) {
+            models = data.models;
+          }
+        }
+      } else {
+        // Cloud providers (Gemini, OpenAI): Always use /api/models server route
+        const res = await fetch("/api/models", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({ provider, apiKey, localUrl }),
+        });
+
+        const data = await res.json();
+        if (!res.ok) {
+          throw new Error(data.error || `Failed to fetch models for ${provider}`);
+        }
+        if (data.models && Array.isArray(data.models)) {
+          models = data.models;
+        }
       }
 
-      if (data.models && Array.isArray(data.models)) {
+      if (models && Array.isArray(models)) {
         // Merge with existing discovered models, replacing ones from this provider
         const otherProviderModels = discoveredModels.filter((m) => m.provider !== provider);
-        const updated = [...otherProviderModels, ...data.models];
+        const updated = [...otherProviderModels, ...models];
         setDiscoveredModels(updated);
-        setFetchSuccessCount(data.models.length);
+        setFetchSuccessCount(models.length);
 
-        if (provider === "local" && data.models.length > 0) {
-          setLocalSelectedModel(data.models[0].id);
+        let selectedId = localSelectedModel;
+        if (provider === "local" && models.length > 0) {
+          selectedId = models[0].id;
+          setLocalSelectedModel(selectedId);
         }
 
         // Auto save newly discovered models
@@ -108,16 +152,17 @@ export function SettingsModal({
           ...(provider === "openai" ? { openaiApiKey: apiKey } : {}),
           ...(provider === "local"
             ? {
-                localServerUrl,
+                localServerUrl: localServerUrl.trim(),
                 localApiKey: localApiKey.trim(),
                 localCustomModel: localCustomModel.trim(),
+                localSelectedModel: selectedId,
               }
             : {}),
         });
       }
     } catch (err: unknown) {
       console.error("Fetch models error:", err);
-      const msg = err instanceof Error ? err.message : "Error connecting to provider";
+      const msg = provider === "local" ? formatLocalError(err, localServerUrl, true) : (err instanceof Error ? err.message : "Error connecting to provider");
       setFetchError(msg);
     } finally {
       setIsFetching(false);
@@ -132,47 +177,44 @@ export function SettingsModal({
     setLocalTestResult(null);
     setFetchError(null);
 
-    const url = localServerUrl.trim();
-    if (!url) {
-      setLocalTestStatus("error");
-      setLocalTestError("Endpoint URL is required.");
-      setIsTestingLocal(false);
-      return;
-    }
-
-    if (!url.startsWith("http://") && !url.startsWith("https://")) {
-      setLocalTestStatus("error");
-      setLocalTestError("Endpoint URL must start with http:// or https:// (e.g. http://localhost:1234/v1).");
-      setIsTestingLocal(false);
-      return;
-    }
+    const norm = normalizeLocalEndpoint(localServerUrl);
+    const url = norm.rawUrl;
 
     const startTime = performance.now();
 
     try {
-      // 1. Validate & discover models from the local server
+      // 1. Discover models from the local server (direct client fetch first, fallback to /api/models)
       let modelsList: AvailableModel[] = [];
       try {
-        const fetchRes = await fetch("/api/models", {
-          method: "POST",
-          headers: { "Content-Type": "application/json" },
-          body: JSON.stringify({
-            provider: "local",
-            localUrl: url,
-            apiKey: localApiKey.trim() || undefined,
-          }),
+        modelsList = await discoverLocalModelsDirect({
+          localUrl: url,
+          apiKey: localApiKey.trim() || undefined,
+          timeoutMs: 8000,
         });
+      } catch (directErr) {
+        console.warn("Direct discovery attempt failed in Connect & Test, trying server proxy:", directErr);
+        try {
+          const fetchRes = await fetch("/api/models", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              provider: "local",
+              localUrl: url,
+              apiKey: localApiKey.trim() || undefined,
+            }),
+          });
+          const fetchData = await fetchRes.json();
+          if (fetchRes.ok && Array.isArray(fetchData.models) && fetchData.models.length > 0) {
+            modelsList = fetchData.models;
+          }
+        } catch {}
+      }
 
-        const fetchData = await fetchRes.json();
-        if (fetchRes.ok && Array.isArray(fetchData.models) && fetchData.models.length > 0) {
-          modelsList = fetchData.models;
-          const otherProviderModels = discoveredModels.filter((m) => m.provider !== "local");
-          const updated = [...otherProviderModels, ...modelsList];
-          setDiscoveredModels(updated);
-          setFetchSuccessCount(modelsList.length);
-        }
-      } catch (discoveryErr) {
-        console.warn("Model discovery attempt warning:", discoveryErr);
+      if (modelsList.length > 0) {
+        const otherProviderModels = discoveredModels.filter((m) => m.provider !== "local");
+        const updated = [...otherProviderModels, ...modelsList];
+        setDiscoveredModels(updated);
+        setFetchSuccessCount(modelsList.length);
       }
 
       // 2. Resolve model for real inference test
@@ -182,41 +224,57 @@ export function SettingsModal({
         localCustomModel.trim() ||
         "local-model";
 
-      // 3. Send real inference test request to {endpoint}/chat/completions
-      const chatRes = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: [{ role: "user", content: "Respond with the single word: Connected" }],
-          contextChunks: [
-            {
-              index: 1,
-              text: "System connection test check.",
-              sourceName: "connection-test",
-              sourceType: "file",
-            },
-          ],
-          model: targetModel,
-          provider: "local",
+      // 3. Send real inference test request (direct client fetch first, fallback to /api/chat)
+      let reply = "";
+      try {
+        const directChat = await executeLocalChatDirect({
           localUrl: url,
           apiKey: localApiKey.trim() || undefined,
-        }),
-      });
+          model: targetModel,
+          messages: [{ role: "user", content: "Say hello in one short sentence." }],
+          maxTokens: 300,
+          temperature: 0.0,
+          timeoutMs: 60000,
+        });
+        reply = directChat.reply || "";
+      } catch (directChatErr) {
+        console.warn("Direct chat test failed, falling back to /api/chat:", directChatErr);
+        const chatRes = await fetch("/api/chat", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            messages: [{ role: "user", content: "Say hello in one short sentence." }],
+            contextChunks: [
+              {
+                index: 1,
+                text: "System connection test check.",
+                sourceName: "connection-test",
+                sourceType: "file",
+              },
+            ],
+            model: targetModel,
+            provider: "local",
+            localUrl: url,
+            apiKey: localApiKey.trim() || undefined,
+          }),
+        });
 
-      const chatData = await chatRes.json();
+        const chatData = await chatRes.json();
+        if (!chatRes.ok || chatData.error) {
+          throw new Error(chatData.error || `Local server returned error HTTP ${chatRes.status}`);
+        }
+        reply = chatData.reply || "";
+      }
+
       const endTime = performance.now();
       const latencyMs = Math.round(endTime - startTime);
 
-      if (!chatRes.ok || chatData.error) {
-        throw new Error(chatData.error || `Local server returned error HTTP ${chatRes.status}`);
-      }
-
-      const reply = chatData.reply || "";
       setLocalTestStatus("success");
+      setLocalSelectedModel(targetModel);
       setLocalTestResult({
         latencyMs,
         model: targetModel,
-        sampleReply: reply.slice(0, 100),
+        sampleReply: (reply || "Connected successfully").slice(0, 120),
       });
 
       // Save verified configuration
@@ -224,6 +282,7 @@ export function SettingsModal({
         localServerUrl: url,
         localApiKey: localApiKey.trim(),
         localCustomModel: localCustomModel.trim(),
+        localSelectedModel: targetModel,
         activeProvider: "local",
         discoveredModels:
           modelsList.length > 0
@@ -232,20 +291,9 @@ export function SettingsModal({
       });
     } catch (err: unknown) {
       console.error("Connect & Test error:", err);
-      const msg = err instanceof Error ? err.message : "Connection failed";
+      const msg = formatLocalError(err, url, true);
       setLocalTestStatus("error");
-
-      let enrichedMsg = msg;
-      if (
-        typeof window !== "undefined" &&
-        window.location.protocol === "https:" &&
-        url.startsWith("http://localhost")
-      ) {
-        enrichedMsg +=
-          " [Browser Security: Accessing an HTTP localhost endpoint from an HTTPS web application may trigger browser Mixed-Content or CORS restrictions. Enable CORS in your local server settings (e.g. LM Studio → Enable CORS, or llama.cpp '--cors *') or run ChatAssistant locally.]";
-      }
-
-      setLocalTestError(enrichedMsg);
+      setLocalTestError(msg);
     } finally {
       setIsTestingLocal(false);
     }
@@ -283,6 +331,7 @@ export function SettingsModal({
       localServerUrl: localServerUrl.trim(),
       localApiKey: localApiKey.trim(),
       localCustomModel: localCustomModel.trim(),
+      localSelectedModel: localSelectedModel || localCustomModel.trim() || "",
       activeProvider: activeTab,
       discoveredModels,
     });
@@ -529,7 +578,16 @@ export function SettingsModal({
                 <div>
                   <select
                     value={localSelectedModel}
-                    onChange={(e) => setLocalSelectedModel(e.target.value)}
+                    onChange={(e) => {
+                      const newModel = e.target.value;
+                      setLocalSelectedModel(newModel);
+                      onSave({
+                        localSelectedModel: newModel,
+                        localServerUrl: localServerUrl.trim(),
+                        localApiKey: localApiKey.trim(),
+                        activeProvider: "local",
+                      });
+                    }}
                     className="w-full rounded-none border-0 bg-white dark:bg-[#181818] px-3.5 py-2 text-xs font-mono text-neutral-900 dark:text-neutral-100 focus:outline-none"
                   >
                     {currentProviderModels.map((m) => (

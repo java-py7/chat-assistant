@@ -24,9 +24,10 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: "dark",
   geminiApiKey: "",
   openaiApiKey: "",
-  localServerUrl: "http://localhost:1234/v1",
+  localServerUrl: "http://127.0.0.1:8080",
   localApiKey: "",
   localCustomModel: "",
+  localSelectedModel: "",
   activeProvider: "gemini",
   discoveredModels: [],
 };

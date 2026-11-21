@@ -57,19 +57,38 @@ export function CreateAssistantModal({
 
   const availableModels = settings.discoveredModels || [];
   const defaultModel =
-    availableModels[0]?.id || "gemini-2.0-flash";
+    settings.activeProvider === "local"
+      ? settings.localSelectedModel ||
+        settings.discoveredModels?.find((m) => m.provider === "local")?.id ||
+        settings.localCustomModel ||
+        availableModels[0]?.id ||
+        "ggml-org/Qwen3.5-0.8B-GGUF"
+      : availableModels[0]?.id || "gemini-2.0-flash";
   const defaultProvider =
-    availableModels[0]?.provider || "gemini";
+    settings.activeProvider ||
+    availableModels[0]?.provider ||
+    "gemini";
 
   const [selectedModel, setSelectedModel] = useState<string>(defaultModel);
   const [selectedProvider, setSelectedProvider] = useState<ModelProvider>(defaultProvider);
 
   useEffect(() => {
+    if (settings.activeProvider === "local") {
+      const targetLocal =
+        settings.localSelectedModel ||
+        settings.discoveredModels?.find((m) => m.provider === "local")?.id ||
+        settings.localCustomModel;
+      if (targetLocal) {
+        setSelectedModel(targetLocal);
+        setSelectedProvider("local");
+        return;
+      }
+    }
     if (availableModels.length > 0) {
       setSelectedModel(availableModels[0].id);
       setSelectedProvider(availableModels[0].provider);
     }
-  }, [availableModels.length]);
+  }, [availableModels.length, settings.activeProvider, settings.localSelectedModel]);
 
   const handlePresetSelect = (preset: (typeof USE_CASE_PRESETS)[0]) => {
     setIntendedUse(preset.label);

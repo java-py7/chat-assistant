@@ -174,7 +174,17 @@ export function AssistantConfigView({
                     {m.name} ({m.provider.toUpperCase()})
                   </option>
                 ))}
-                {selectedModel && !availableModels.some((m) => m.id === selectedModel) && (
+                {settings.localSelectedModel && !availableModels.some((m) => m.id === settings.localSelectedModel) && (
+                  <option value={settings.localSelectedModel}>
+                    {settings.localSelectedModel} (LOCAL)
+                  </option>
+                )}
+                {settings.localCustomModel && !availableModels.some((m) => m.id === settings.localCustomModel) && (
+                  <option value={settings.localCustomModel}>
+                    {settings.localCustomModel} (LOCAL CUSTOM)
+                  </option>
+                )}
+                {selectedModel && !availableModels.some((m) => m.id === selectedModel) && selectedModel !== settings.localSelectedModel && selectedModel !== settings.localCustomModel && (
                   <option value={selectedModel}>
                     {selectedModel} ({selectedProvider.toUpperCase()})
                   </option>

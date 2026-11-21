@@ -21,6 +21,11 @@ import {
   buildCitations,
   generateLocalEmbedding,
 } from "@/lib/vector-engine";
+import {
+  executeLocalChatDirect,
+  buildGroundedInstructions,
+  formatLocalError,
+} from "@/lib/localRuntime";
 import { generateId } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { SourceViewerModal } from "./SourceViewerModal";
@@ -330,26 +335,91 @@ export function ChatView({
         content: m.content,
       }));
 
-      const chatRes = await fetch("/api/chat", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          messages: chatHistory,
-          contextChunks,
-          systemInstructions: assistant.systemInstructions,
-          model: assistant.model,
-          provider: currentProvider,
-          temperature: assistant.retrievalSettings.temperature,
-          apiKey: activeKey,
-          localUrl: settings.localServerUrl,
-        }),
-      });
+      const effectiveModel =
+        (currentProvider === "local"
+          ? assistant.model || settings.localSelectedModel || settings.localCustomModel
+          : assistant.model) || "local-model";
+      const effectiveLocalUrl = settings.localServerUrl || "http://127.0.0.1:8080";
 
-      const chatData = await chatRes.json();
+      let chatData: { reply?: string; error?: string; needKey?: boolean } | null = null;
+      let isDirectSuccess = false;
+
+      // 1. For Local models: Attempt direct browser client fetch first (fastest, avoids remote Vercel boundary)
+      if (currentProvider === "local") {
+        try {
+          const formattedContext = contextChunks
+            .map((c, i) => `[Source ${i + 1}: ${c.sourceName} (${c.sourceType === "url" ? "Web Page" : "Uploaded Document"})]\n${c.text}`)
+            .join("\n\n---\n\n");
+          const groundPrompt = buildGroundedInstructions(assistant.systemInstructions, formattedContext);
+          const localMessages = [
+            { role: "system", content: groundPrompt },
+            ...chatHistory,
+          ];
+
+          const directResult = await executeLocalChatDirect({
+            localUrl: effectiveLocalUrl,
+            apiKey: activeKey,
+            model: effectiveModel,
+            messages: localMessages,
+            temperature: assistant.retrievalSettings.temperature,
+            maxTokens: 1024,
+            timeoutMs: 60000,
+          });
+
+          if (directResult.reply) {
+            chatData = { reply: directResult.reply };
+            isDirectSuccess = true;
+          }
+        } catch (directErr) {
+          console.warn("Direct client inference attempt failed, trying server route:", directErr);
+        }
+      }
+
+      // 2. If not direct local success, call Next.js /api/chat server route
+      if (!isDirectSuccess) {
+        try {
+          const chatRes = await fetch("/api/chat", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              messages: chatHistory,
+              contextChunks,
+              systemInstructions: assistant.systemInstructions,
+              model: effectiveModel,
+              provider: currentProvider,
+              temperature: assistant.retrievalSettings.temperature,
+              apiKey: activeKey,
+              localUrl: effectiveLocalUrl,
+            }),
+          });
+
+          chatData = await chatRes.json();
+          if (!chatRes.ok && !chatData?.error) {
+            chatData = { error: `Server returned HTTP ${chatRes.status}` };
+          }
+        } catch (serverFetchErr: unknown) {
+          const formattedMsg =
+            currentProvider === "local"
+              ? formatLocalError(serverFetchErr, effectiveLocalUrl, true)
+              : "Failed to connect to chat API";
+          chatData = { error: formattedMsg };
+        }
+      }
+
       let replyContent = "";
       let isInsufficient = false;
 
-      if (!chatRes.ok) {
+      if (chatData?.reply) {
+        replyContent = chatData.reply;
+        const hasBracketCitation = /\[\d+\]/.test(replyContent);
+        isInsufficient =
+          !hasBracketCitation &&
+          (replyContent.toLowerCase().includes("do not contain sufficient information") ||
+           replyContent.toLowerCase().includes("does not contain sufficient information") ||
+           replyContent.toLowerCase().includes("cannot find sufficient matching information") ||
+           replyContent.toLowerCase().includes("insufficient matching information") ||
+           contextChunks.length === 0);
+      } else if (chatData?.error) {
         if (chatData.needKey && matches.length > 0) {
           // Strictly grounded local fallback response
           const topSource = matches[0].chunk;
@@ -423,14 +493,11 @@ export function ChatView({
               `[1]`;
             isInsufficient = false;
           }
-        } else if (chatData.needKey) {
-          replyContent = `⚠️ **API Key Required**: To query ${assistant.model}, please configure your API key in **Sidebar → API Keys & Runtime**.`;
+        } else if (chatData?.needKey) {
+          replyContent = `⚠️ **API Key Required**: To query ${effectiveModel}, please configure your API key in **Sidebar → API Keys & Runtime**.`;
         } else {
-          replyContent = `Error generating response: ${chatData.error || "Model request failed"}`;
+          replyContent = `Error generating response: ${chatData?.error || "Model request failed"}`;
         }
-      } else {
-        replyContent = chatData.reply;
-        isInsufficient = Boolean(chatData.insufficientContext);
       }
 
       // Check if reply explicitly indicated missing context

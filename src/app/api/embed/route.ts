@@ -1,6 +1,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import OpenAI from "openai";
+import { normalizeLocalEndpoint } from "@/lib/localRuntime";
 
 export async function POST(req: NextRequest) {
   try {
@@ -9,7 +10,7 @@ export async function POST(req: NextRequest) {
       model = "gemini-text-embedding-004",
       provider = "gemini",
       apiKey,
-      localUrl = "http://localhost:11434",
+      localUrl,
     } = await req.json();
 
     if (!texts || !Array.isArray(texts) || texts.length === 0) {
@@ -60,15 +61,25 @@ export async function POST(req: NextRequest) {
 
     // 3. Local Model Embeddings (Universal Local / Custom OpenAI-Compatible Server)
     if (provider === "local") {
-      const rawUrl = (localUrl || "http://localhost:1234/v1").trim();
-      const cleanUrl = rawUrl.replace(/\/+$/, "");
-      const baseURL = cleanUrl.endsWith("/v1") ? cleanUrl : `${cleanUrl}/v1`;
+      const norm = normalizeLocalEndpoint(localUrl);
+
+      // Check if this Next.js server is running in a remote cloud environment (e.g. Vercel)
+      const isVercelServer = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+      if (isVercelServer && norm.isLocalhost) {
+        return NextResponse.json(
+          {
+            error: "Local embedding server cannot be reached from cloud server. Using local semantic vectorizer.",
+            needFallback: true,
+          },
+          { status: 400 }
+        );
+      }
 
       try {
         const localClient = new OpenAI({
-          baseURL,
+          baseURL: norm.v1Url,
           apiKey: apiKey && apiKey.trim().length > 0 ? apiKey.trim() : "local-no-key-required",
-          timeout: 15000,
+          timeout: 10000,
         });
 
         const response = await localClient.embeddings.create({
@@ -79,7 +90,6 @@ export async function POST(req: NextRequest) {
         const embeddings = response.data.map((d) => d.embedding);
         return NextResponse.json({ success: true, embeddings });
       } catch (localErr: unknown) {
-        console.warn("Local server embedding failed, using local semantic vectorizer:", localErr);
         return NextResponse.json(
           {
             error: "Local embedding model not available or failed.",

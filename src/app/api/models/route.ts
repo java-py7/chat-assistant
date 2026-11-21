@@ -1,5 +1,6 @@
 import { NextRequest, NextResponse } from "next/server";
 import OpenAI from "openai";
+import { normalizeLocalEndpoint } from "@/lib/localRuntime";
 
 interface GeminiModelItem {
   name: string;
@@ -102,18 +103,18 @@ export async function POST(req: NextRequest) {
 
     // 3. Local / Custom OpenAI-Compatible Server Models Fetching
     if (provider === "local") {
-      const rawUrl = (localUrl || "http://localhost:1234/v1").trim();
-      const cleanUrl = rawUrl.replace(/\/+$/, "");
+      const norm = normalizeLocalEndpoint(localUrl);
 
-      // Determine candidate endpoints for OpenAI-compatible model discovery
-      const candidateUrls: string[] = [];
-      if (cleanUrl.endsWith("/v1")) {
-        candidateUrls.push(`${cleanUrl}/models`);
-        candidateUrls.push(`${cleanUrl.replace(/\/v1$/, "")}/models`);
-      } else {
-        candidateUrls.push(`${cleanUrl}/v1/models`);
-        candidateUrls.push(`${cleanUrl}/models`);
-        candidateUrls.push(`${cleanUrl}/api/tags`); // Legacy Ollama fallback
+      // Check if this Next.js server is running in a remote cloud environment (e.g. Vercel)
+      const isVercelServer = process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV);
+      if (isVercelServer && norm.isLocalhost) {
+        return NextResponse.json(
+          {
+            error: `Vercel Cloud Server Boundary: Cannot reach '${norm.rawUrl}' from Vercel's remote cloud servers. Your local LLM is running on your personal machine, while this serverless function runs in AWS cloud. Please run ChatAssistant locally (npm run dev) or connect directly from your browser using an HTTPS tunnel URL.`,
+            isVercelProxyIssue: true,
+          },
+          { status: 502 }
+        );
       }
 
       let fetchedModels: Array<{
@@ -128,12 +129,13 @@ export async function POST(req: NextRequest) {
 
       const headers: Record<string, string> = {
         "Content-Type": "application/json",
+        Accept: "application/json",
       };
       if (apiKey && typeof apiKey === "string" && apiKey.trim().length > 0) {
         headers["Authorization"] = `Bearer ${apiKey.trim()}`;
       }
 
-      for (const targetUrl of candidateUrls) {
+      for (const targetUrl of norm.candidateModelUrls) {
         try {
           const res = await fetch(targetUrl, {
             method: "GET",
@@ -185,17 +187,17 @@ export async function POST(req: NextRequest) {
             if (fetchedModels.length > 0) break;
           }
 
-          // Format C: Ollama models object { models: [ { name: "..." } ] }
+          // Format C: Models object { models: [ { name: "..." } ] }
           if (data?.models && Array.isArray(data.models) && data.models.length > 0) {
             fetchedModels = data.models
               .map((m: any) => {
-                const id = m.name || m.id || "";
+                const id = m.name || m.id || m.model || "";
                 if (!id) return null;
                 return {
                   id,
                   name: id,
                   description: m.details?.parameter_size
-                    ? `${m.details.parameter_size} parameter model`
+                    ? `${m.details.parameter_size} model`
                     : "Local model",
                   provider: "local" as const,
                 };
@@ -210,15 +212,15 @@ export async function POST(req: NextRequest) {
       }
 
       if (fetchedModels.length === 0) {
-        let userAdvice = `Could not connect to local model runtime at ${rawUrl}.`;
+        let userAdvice = `Could not connect to local model runtime at ${norm.rawUrl}.`;
         if (lastErrorStatus === 401 || lastErrorStatus === 403) {
-          userAdvice = `Authentication required (${lastErrorStatus}) at ${rawUrl}. Please provide an API key or Bearer token in Settings.`;
+          userAdvice = `Authentication required (${lastErrorStatus}) at ${norm.rawUrl}. Please provide an API key or Bearer token in Settings.`;
         } else if (lastErrorStatus === 404) {
-          userAdvice = `Models route not found (404) at ${rawUrl}. Verify that your local server (e.g. LM Studio, llama.cpp, Ollama, vLLM) exposes a /models endpoint, or enter your model name manually.`;
+          userAdvice = `Models route not found (404) at ${norm.rawUrl}. Verify that your local server (e.g. llama.cpp, LM Studio, vLLM) exposes a /v1/models endpoint, or enter your model name manually.`;
         } else if (lastErrorMessage.includes("fetch failed") || lastErrorMessage.includes("ECONNREFUSED")) {
-          userAdvice = `Connection refused at ${rawUrl}. Please verify your local LLM server is actively running and listening on this host and port.`;
+          userAdvice = `Connection refused at ${norm.rawUrl}. Please verify your local LLM server is actively running and listening on this host and port.`;
         } else if (lastErrorMessage.includes("timeout")) {
-          userAdvice = `Connection to ${rawUrl} timed out after 8 seconds. Please ensure your local server is responsive.`;
+          userAdvice = `Connection to ${norm.rawUrl} timed out after 8 seconds. Please ensure your local server is responsive.`;
         }
 
         return NextResponse.json(
