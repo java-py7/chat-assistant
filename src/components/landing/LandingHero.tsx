@@ -47,7 +47,7 @@ export function LandingHero({
         className="relative z-10 w-full px-4 sm:px-8 lg:px-12 py-4 sm:py-5 flex items-center justify-between shrink-0"
       >
         <div className="flex items-center gap-3">
-          <div className="w-8 h-8 flex items-center justify-center p-0.5 shadow-md bg-white/10 dark:bg-white/10 backdrop-blur-xs">
+          <div className="w-8 h-8 flex items-center justify-center p-0.5 shadow-md">
             <img
               src="/assets/logo.png"
               alt="ChatAssistant Logo"
@@ -58,26 +58,10 @@ export function LandingHero({
             <span className="text-sm font-semibold tracking-tight text-white drop-shadow-sm">
               ChatAssistant
             </span>
-            <span className="hidden sm:inline-block text-[10px] font-mono uppercase px-2 py-0.5 bg-white/15 text-neutral-200">
-              Enterprise RAG
-            </span>
           </div>
         </div>
 
         <div className="flex items-center gap-3 sm:gap-4">
-          <button
-            onClick={onToggleTheme}
-            className="p-2 rounded-none bg-white/10 hover:bg-white/20 text-neutral-300 hover:text-white transition-colors"
-            title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
-            aria-label="Toggle theme"
-          >
-            {theme === "dark" ? (
-              <Sun className="w-4 h-4 text-neutral-200" />
-            ) : (
-              <Moon className="w-4 h-4 text-neutral-200" />
-            )}
-          </button>
-
           <Button
             onClick={onOpenWorkspace}
             size="sm"
@@ -98,7 +82,7 @@ export function LandingHero({
           className="inline-flex items-center gap-2 px-3 py-1 bg-white/10 text-neutral-200 text-xs font-mono mb-5 shadow-xs mx-auto"
         >
           <Sparkles className="w-3.5 h-3.5 text-neutral-300" />
-          <span>Grounded Company Intelligence & Assistant Studio</span>
+          <span>Company Intelligence & Assistant Studio</span>
         </motion.div>
 
         {/* Primary Headline */}
@@ -141,9 +125,6 @@ export function LandingHero({
               <ArrowRight className="w-4 h-4 ml-2" />
             </Button>
           </motion.div>
-          <span className="text-[11px] font-mono text-neutral-400 px-4 text-center">
-            Local & IndexedDB Persistence · Dynamic API & Ollama Discovery · No External Database
-          </span>
         </motion.div>
 
         {/* Refined 3-Step Workflow Cards */}
@@ -207,11 +188,11 @@ export function LandingHero({
         transition={{ duration: 0.5, delay: 0.6 }}
         className="relative z-10 w-full px-4 sm:px-8 lg:px-12 py-6 lg:py-4 flex flex-col sm:flex-row items-center justify-between gap-3 text-xs text-neutral-400 font-mono drop-shadow-xs shrink-0"
       >
-        <span>ChatAssistant Enterprise Knowledge Builder</span>
+        <span>ChatAssistant - Company Knowledge Chatbot Builder</span>
         <div className="flex items-center gap-4">
-          <span>Ollama & Hosted APIs</span>
+          <span>Local LLMs & Cloud APIs</span>
           <span>•</span>
-          <span>Strict Assistant Isolation</span>
+          <span>Isolated Knowledge Workspaces</span>
         </div>
       </motion.footer>
     </div>

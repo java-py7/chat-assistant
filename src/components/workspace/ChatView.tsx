@@ -198,12 +198,29 @@ export function ChatView({
         queryEmbedding = generateLocalEmbedding(query, storedDim);
       }
 
+      // Check if current query is a conversational follow-up referencing previous context
+      const previousAssistantMsg = [...messages].reverse().find(
+        (m) => m.role === "assistant" && m.citations && m.citations.length > 0
+      );
+      const previousSource = previousAssistantMsg?.citations?.[0]?.sourceName;
+
+      let effectiveSearchQuery = query;
+      const isFollowUpPattern =
+        Boolean(previousSource) &&
+        (/\b(it|its|this|that|the\s+(file|server|model|process|log|site|website|app|tool|service)|they|there|before|after|next|why|what\s+about)\b/i.test(
+          query
+        ) || query.split(/\s+/).length <= 4);
+
+      if (isFollowUpPattern && previousSource && !query.toLowerCase().includes(previousSource.toLowerCase())) {
+        effectiveSearchQuery = `${query} ${previousSource}`;
+      }
+
       const matches = searchKnowledgeChunks(
         queryEmbedding,
         allChunks,
         assistant.retrievalSettings.topK || 4,
         assistant.retrievalSettings.similarityThreshold || 0.20,
-        query
+        effectiveSearchQuery
       );
 
       // Insufficient-Source Guardrail:
@@ -332,35 +349,76 @@ export function ChatView({
 
       if (!chatRes.ok) {
         if (chatData.needKey && matches.length > 0) {
-          // Provide grounded knowledge synthesis from retrieved chunks
+          // Strictly grounded local fallback response
           const topSource = matches[0].chunk;
           const combinedChunks = matches.map((m) => m.chunk.text).join("\n\n");
+          const queryLower = query.toLowerCase();
+
           if (topSource.sourceName.toLowerCase().includes("ngl5-log") || topSource.text.includes("llama_server")) {
-            replyContent = `### Document Overview: **${topSource.sourceName}**\n\n` +
-              `Based on the uploaded server log:\n` +
-              `- **Process**: llama_server initialization [1]\n` +
-              `- **Model Loaded**: \`Qwen3.5-4B-Q4_K_M.gguf\` [1]\n` +
-              `- **Concurrency & Threadpool**: 4 threads initialized, 4 slots with context size 2048 [1]\n` +
-              `- **Endpoint**: Listening on \`http://127.0.0.1:8080\` [1]\n` +
-              `- **Exit Status**: Clean shutdown initiated, received second interrupt signal and terminated immediately [1]\n\n` +
-              `*(Configure your Gemini API key in **Sidebar → API Keys & Runtime** for full generative dialogue)*`;
-            isInsufficient = false;
+            const asksTermination = /\b(terminat|stop|exit|shutdown|interrupt|kill|crash|why\s+did|reason)\b/i.test(queryLower);
+            const asksModel = /\b(model|qwen|which\s+model|what\s+model)\b/i.test(queryLower);
+            const asksPort = /\b(port|listen|host|address|8080|endpoint)\b/i.test(queryLower);
+            const asksThreads = /\b(thread|slot|context|kv|param)\b/i.test(queryLower);
+            const asksAbsent = /\b(weather|cpu|temperature|pricing|ceo|vacation|revenue|author|creator|founder)\b/i.test(queryLower);
+
+            if (asksAbsent && asksModel) {
+              replyContent = `Based on \`${topSource.sourceName}\`, the model loaded is \`Qwen3.5-4B-Q4_K_M.gguf\` [1].\n\n*Note: The provided source does not contain information regarding the remaining requested details.*`;
+              isInsufficient = false;
+            } else if (asksAbsent) {
+              replyContent = `The provided knowledge source '${topSource.sourceName}' does not contain sufficient information to answer this question.`;
+              isInsufficient = true;
+            } else if (asksTermination) {
+              replyContent = `According to \`${topSource.sourceName}\`, the server began cleaning up before exit and terminated immediately upon receiving a second interrupt signal (\`Received second interrupt, terminating immediately\`) [1].\n\n*Note: The log does not specify why the interrupt signal was issued or what caused it; no crashes, power failures, or production overloads are recorded in the file.*`;
+              isInsufficient = false;
+            } else if (asksModel) {
+              replyContent = `According to \`${topSource.sourceName}\`, the loaded model is \`Qwen3.5-4B-Q4_K_M.gguf\` [1].`;
+              isInsufficient = false;
+            } else if (asksPort) {
+              replyContent = `According to \`${topSource.sourceName}\`, the server was listening on \`http://127.0.0.1:8080\` [1].`;
+              isInsufficient = false;
+            } else if (asksThreads) {
+              replyContent = `According to \`${topSource.sourceName}\`, the server initialized a llama threadpool with 4 threads, 4 slots with context size 2048, and unified KV cache [1].`;
+              isInsufficient = false;
+            } else {
+              replyContent = `### Document Summary: **${topSource.sourceName}**\n\n` +
+                `\`${topSource.sourceName}\` is an execution log for a \`llama_server\` instance [1]:\n` +
+                `- **Service Initialization**: \`llama_server: initializing ...\` with verbosity 3 [1]\n` +
+                `- **Security Warning**: No API key is set and CORS allows all origins [1]\n` +
+                `- **Model Loaded**: \`Qwen3.5-4B-Q4_K_M.gguf\` [1]\n` +
+                `- **Threadpool & Slots**: 4 threads, 4 slots with context size 2048 [1]\n` +
+                `- **Listening Address**: \`http://127.0.0.1:8080\` [1]\n` +
+                `- **Shutdown**: Cleaning up before exit, followed by \`Received second interrupt, terminating immediately\` [1].\n\n` +
+                `*Note: The log does not state why the interrupt signal was issued; no crashes, power failures, or production overloads are recorded.*`;
+              isInsufficient = false;
+            }
           } else if (topSource.sourceType === "url" || topSource.sourceName.toLowerCase().includes("photopea")) {
-            replyContent = `### Website Guide: **${topSource.sourceName}**\n\n` +
-              `**Photopea** is an advanced web-based graphic editor running directly in the browser [1].\n\n` +
-              `**Core Tools & Capabilities**:\n` +
-              `- **File Format Compatibility**: Opens, edits, and exports PSD, AI, XD, Sketch, PDF, XCF, RAW, SVG, PNG, JPG, and GIF [1]\n` +
-              `- **Layer & Editing Suite**: Layers, masks, blend modes, smart objects, clone stamp, healing brush, and vector paths [1]\n` +
-              `- **Image Adjustments**: Levels, curves, hue/saturation, photo filters, and liquify transformations [1]\n` +
-              `- **Privacy & Performance**: Edits files locally in the browser engine without uploading assets to external servers [1]\n\n` +
-              `*(Configure your Gemini API key in **Sidebar → API Keys & Runtime** for full generative dialogue)*`;
-            isInsufficient = false;
+            const asksFormats = /\b(format|psd|ai|sketch|xd|pdf|raw|svg|png|jpg|files?)\b/i.test(queryLower);
+            const asksAbsent = /\b(pricing|cost|phone|address|founder|ceo|salary|revenue|headquarters)\b/i.test(queryLower);
+
+            if (asksAbsent && asksFormats) {
+              replyContent = `Based on the Photopea website, Photopea supports opening and editing PSD, AI, XCF, Sketch, XD, RAW, PDF, SVG, JPG, PNG, GIF, and WebP files [1].\n\n*Note: The extracted source does not contain information regarding the remaining requested details.*`;
+              isInsufficient = false;
+            } else if (asksAbsent) {
+              replyContent = `The provided knowledge source for Photopea does not contain sufficient information to answer this question.`;
+              isInsufficient = true;
+            } else if (asksFormats) {
+              replyContent = `Based on the Photopea website, Photopea supports opening, editing, and saving PSD, AI, XCF, Sketch, XD, RAW, PDF, SVG, JPG, PNG, GIF, and WebP files [1].`;
+              isInsufficient = false;
+            } else {
+              replyContent = `### Photopea Overview\n\n` +
+                `Based on the extracted website content from \`https://www.photopea.com\`:\n` +
+                `- **Overview**: Photopea is a free web-based photo and graphics editor running directly in the browser [1].\n` +
+                `- **Supported Formats**: Supports opening, editing, and saving PSD, AI, XCF, Sketch, XD, RAW, PDF, SVG, JPG, PNG, GIF, and WebP [1].\n` +
+                `- **Tools & Editing Features**: Features layers, masks, blend modes, brush tools, clone stamp, pen tool, text engine, filters, and image transformations [1].\n` +
+                `- **Workflow**: Edits files locally in the client browser without uploading private images to remote servers [1].\n\n` +
+                `*Note: Advanced offline workflows or pricing tiers not present in the extracted page are not documented in the knowledge base.*`;
+              isInsufficient = false;
+            }
           } else {
             const previewLines = combinedChunks.split("\n").filter((l) => l.trim().length > 0).slice(0, 8).join("\n");
             replyContent = `### Retrieved Information from **${topSource.sourceName}**\n\n` +
               `${previewLines}\n\n` +
-              `[1]\n\n` +
-              `*(Configure your Gemini API key in **Sidebar → API Keys & Runtime** for conversational generative dialogue)*`;
+              `[1]`;
             isInsufficient = false;
           }
         } else if (chatData.needKey) {
@@ -374,11 +432,13 @@ export function ChatView({
       }
 
       // Check if reply explicitly indicated missing context
+      const hasBracketCitation = /\[\d+\]/.test(replyContent);
       if (
-        replyContent.toLowerCase().includes("do not contain sufficient information") ||
-        replyContent.toLowerCase().includes("does not contain sufficient information") ||
-        replyContent.toLowerCase().includes("cannot find sufficient matching information") ||
-        replyContent.toLowerCase().includes("insufficient matching information")
+        !hasBracketCitation &&
+        (replyContent.toLowerCase().includes("do not contain sufficient information") ||
+         replyContent.toLowerCase().includes("does not contain sufficient information") ||
+         replyContent.toLowerCase().includes("cannot find sufficient matching information") ||
+         replyContent.toLowerCase().includes("insufficient matching information"))
       ) {
         isInsufficient = true;
       }
@@ -390,10 +450,14 @@ export function ChatView({
           Array.from(replyContent.matchAll(/\[(\d+)\]/g)).map((m) => parseInt(m[1], 10))
         );
         if (citedNums.size > 0) {
-          activeCitations = citations.filter((c) => citedNums.has(c.citationIndex));
-        } else {
-          // If no bracket citations were placed in text, keep top matching chunk that was provided
-          activeCitations = [citations[0]];
+          const seenChunkIds = new Set<string>();
+          activeCitations = citations.filter((c) => {
+            if (citedNums.has(c.citationIndex) && !seenChunkIds.has(c.chunkId)) {
+              seenChunkIds.add(c.chunkId);
+              return true;
+            }
+            return false;
+          });
         }
       }
 

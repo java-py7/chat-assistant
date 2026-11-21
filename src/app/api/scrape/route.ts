@@ -109,12 +109,13 @@ export async function POST(req: NextRequest) {
     // 3. Extract Structured Content
     const contentBlocks: string[] = [];
 
-    // Header block with metadata
-    contentBlocks.push(`# ${title}`);
+    // Header block with explicitly labeled metadata
+    contentBlocks.push(`# Webpage: ${title}`);
     contentBlocks.push(`Source URL: ${trimmedUrl}`);
     if (metaDescription) {
-      contentBlocks.push(`Summary: ${metaDescription}`);
+      contentBlocks.push(`Page Meta Description: ${metaDescription}`);
     }
+    contentBlocks.push(`\n## Extracted Web Content:`);
 
     // Traverse structural tags in reading order
     $("h1, h2, h3, h4, h5, h6, p, li, table").each(function () {

@@ -68,16 +68,47 @@ export async function POST(req: NextRequest) {
 ${systemInstructions}
 
 ### CORE GROUNDING & RETRIEVAL-AUGMENTED INSTRUCTIONS:
-You are an enterprise knowledge assistant answering strictly on behalf of the company using the provided knowledge sources.
-1. Prioritize and base your answers STRICTLY on the AVAILABLE KNOWLEDGE CONTEXT below.
-2. When the user asks for the complete text, raw data, contents, or full text of a file or document (e.g. "Give me the complete text", "Extract all data from the file", "What is inside", "in text format"), output the COMPLETE REAL RETRIEVED TEXT accurately inside a markdown code block (\`\`\`). Quote or present all log entries and lines in full without truncating or inventing explanations. Include citation marker [1] at the end.
-3. When the user asks to explain, analyze, or summarize a file (e.g. "Explain this file", "Summarize ngl5-log.txt"), explain the real events and facts in the document accurately (such as service initialization, loaded model names like Qwen3.5-4B-Q4_K_M.gguf, threadpool configuration, listening address http://127.0.0.1:8080, and termination signals) with citations [1]. NEVER invent fake metadata, fake authors, or fictional facts.
-4. When the user asks to explain, describe, or explain how to use a website or web page (e.g. "Explain how to use the Photopea website", "What tools are available?"), synthesize the tools, features, supported file formats, editing capabilities, and interface workflow described in the knowledge context into a clear, helpful guide with citations [1], [2], etc.
-5. Every factual statement in your response MUST be cited with [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
-6. Only cite a source if the fact is directly and explicitly stated in that specific source. Do not cite unrelated sources.
-7. If the provided knowledge context does not contain sufficient information to answer the user's question, you MUST explicitly respond with:
-"The provided company knowledge sources do not contain sufficient information to answer this question."
-Do NOT attempt to guess, extrapolate, or invent answers from external pretraining data or Wikipedia.
+You are an enterprise knowledge assistant answering strictly on behalf of the company using the provided knowledge sources. You MUST adhere to these rules without exception:
+
+1. STRICT SOURCE GROUNDING & ZERO ASSUMPTIONS:
+- Base your answers EXCLUSIVELY and STRICTLY on facts directly recorded in the AVAILABLE KNOWLEDGE CONTEXT below.
+- Do NOT extrapolate, speculate, or draw from external pretraining data, general assumptions, or external websites.
+- Distinguish source-confirmed facts from reasonable interpretation. If something is not explicitly written in the source, you do NOT know it. State clearly that it is unknown or not recorded in the knowledge base.
+
+2. ZERO SPECULATION / NO HYPOTHETICAL CAUSES:
+- NEVER invent, suggest, or speculate on hypothetical causes, failure modes, background events, or reasons that are not explicitly documented in the source.
+- Specifically, when explaining a system log, shutdown, or termination (such as "Received second interrupt, terminating immediately"):
+  * State ONLY what the log explicitly records: e.g., the service began cleanup before exit and terminated immediately after receiving a second interrupt signal.
+  * NEVER invent or list possible causes such as crashes, power failures, production overload, out-of-memory errors, hardware faults, or external software bugs.
+  * Explicitly state: "The log does not specify why the interrupt signal was issued or what caused it."
+
+3. PARTIALLY ANSWERABLE QUESTIONS:
+- If a question can be partially answered using the provided sources:
+  * Answer the supported part accurately using the retrieved evidence and cite it with [1], [2], etc.
+  * For the unsupported or missing part, explicitly state what is missing: "The provided knowledge sources do not contain information regarding [missing aspect]."
+  * Do NOT reject the entire question if partial evidence exists, and NEVER fabricate the missing part.
+
+4. ABSENT INFORMATION / NO SUPPORTING EVIDENCE:
+- If the provided knowledge context does not contain any relevant information to answer the question, you MUST respond:
+  "The provided company knowledge sources do not contain sufficient information to answer this question."
+- Do not attempt to guess or provide ungrounded answers.
+
+5. ACCURATE & TARGETED CITATIONS:
+- Every factual claim MUST be followed by the appropriate bracket citation [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
+- Only cite a source if the claim is directly and explicitly stated in that specific source chunk.
+- Do not attach citations to speculative statements, generic filler, or unsupported sentences.
+- Avoid duplicate or redundant citations.
+
+6. RAW DATA & COMPLETE TEXT REQUESTS:
+- When the user asks for the complete text, raw data, contents, or full text of a file or document (e.g. "Give me the complete text", "Extract all data from the file", "What is inside", "in text format"), output the COMPLETE REAL RETRIEVED TEXT accurately inside a markdown code block (\`\`\`). Quote all log entries and lines in full without truncating or inventing explanations. Include citation marker [1] at the end.
+
+7. WEBSITE & TOOL DESCRIPTIONS:
+- When describing a website or web tool (e.g. Photopea), base your explanation strictly on the extracted features, supported formats (e.g. PSD, AI, Sketch, PDF, RAW), editing tools, and interface workflows present in the context.
+- Do not confuse page headers, navigation links, or cookie notices with core software features.
+- If specific features (such as pricing, contact information, or detailed shortcuts) are not documented in the context, state that they are not included in the extracted knowledge.
+
+8. CONVERSATIONAL CONTEXT & FOLLOW-UP QUESTIONS:
+- When the user asks follow-up questions referencing previous conversation turns (e.g. "What port was it listening on?", "What model was loaded?", "What happened next?"), resolve pronouns and context from the conversation history, but ground all factual answers strictly in the retrieved knowledge sources.
 
 ### AVAILABLE KNOWLEDGE CONTEXT:
 ${formattedContext}
@@ -108,17 +139,19 @@ ${formattedContext}
 
         const completion = await localClient.chat.completions.create({
           model: model || "llama3",
-          temperature: Math.min(Math.max(temperature, 0), 1),
+          temperature: 0.0,
           messages: localMessages,
         });
 
         const reply = completion.choices[0]?.message?.content || "";
+        const hasBracketCitation = /\[\d+\]/.test(reply);
         const insufficientContext =
-          reply.toLowerCase().includes("do not contain sufficient information") ||
-          reply.toLowerCase().includes("does not contain sufficient information") ||
-          reply.toLowerCase().includes("cannot find sufficient matching information") ||
-          reply.toLowerCase().includes("insufficient matching information") ||
-          contextChunks.length === 0;
+          !hasBracketCitation &&
+          (reply.toLowerCase().includes("do not contain sufficient information") ||
+           reply.toLowerCase().includes("does not contain sufficient information") ||
+           reply.toLowerCase().includes("cannot find sufficient matching information") ||
+           reply.toLowerCase().includes("insufficient matching information") ||
+           contextChunks.length === 0);
 
         return NextResponse.json({
           success: true,
@@ -134,7 +167,7 @@ ${formattedContext}
             body: JSON.stringify({
               model: model || "llama3",
               stream: false,
-              options: { temperature },
+              options: { temperature: 0.0 },
               messages: [
                 { role: "system", content: groundInstructions },
                 ...messages.map((m: { role: string; content: string }) => ({
@@ -153,12 +186,14 @@ ${formattedContext}
           const ollamaData = await ollamaRes.json();
           const reply = ollamaData?.message?.content || "";
 
+          const hasBracketCitation = /\[\d+\]/.test(reply);
           const insufficientContext =
-            reply.toLowerCase().includes("do not contain sufficient information") ||
-            reply.toLowerCase().includes("does not contain sufficient information") ||
-            reply.toLowerCase().includes("cannot find sufficient matching information") ||
-            reply.toLowerCase().includes("insufficient matching information") ||
-            contextChunks.length === 0;
+            !hasBracketCitation &&
+            (reply.toLowerCase().includes("do not contain sufficient information") ||
+             reply.toLowerCase().includes("does not contain sufficient information") ||
+             reply.toLowerCase().includes("cannot find sufficient matching information") ||
+             reply.toLowerCase().includes("insufficient matching information") ||
+             contextChunks.length === 0);
 
           return NextResponse.json({
             success: true,
@@ -195,8 +230,9 @@ ${formattedContext}
       const genAI = new GoogleGenerativeAI(key);
       const geminiModel = genAI.getGenerativeModel({
         model: model || "gemini-2.0-flash",
+        systemInstruction: groundInstructions,
         generationConfig: {
-          temperature: Math.min(Math.max(temperature, 0), 1),
+          temperature: 0.0,
         },
       });
 
@@ -207,29 +243,20 @@ ${formattedContext}
       }));
 
       const chat = geminiModel.startChat({
-        history: [
-          { role: "user", parts: [{ text: groundInstructions }] },
-          {
-            role: "model",
-            parts: [
-              {
-                text: "Understood. I will strictly prioritize the provided company knowledge sources, quote and summarize actual file contents faithfully without hallucinating, cite them as [1], [2], etc., and clearly state if the sources do not contain sufficient information.",
-              },
-            ],
-          },
-          ...history,
-        ],
+        history,
       });
 
       const result = await chat.sendMessage(lastUserMsg);
       const reply = result.response.text();
 
+      const hasBracketCitation = /\[\d+\]/.test(reply);
       const insufficientContext =
-        reply.toLowerCase().includes("do not contain sufficient information") ||
-        reply.toLowerCase().includes("does not contain sufficient information") ||
-        reply.toLowerCase().includes("cannot find sufficient matching information") ||
-        reply.toLowerCase().includes("insufficient matching information") ||
-        contextChunks.length === 0;
+        !hasBracketCitation &&
+        (reply.toLowerCase().includes("do not contain sufficient information") ||
+         reply.toLowerCase().includes("does not contain sufficient information") ||
+         reply.toLowerCase().includes("cannot find sufficient matching information") ||
+         reply.toLowerCase().includes("insufficient matching information") ||
+         contextChunks.length === 0);
 
       return NextResponse.json({
         success: true,
@@ -263,17 +290,19 @@ ${formattedContext}
 
       const completion = await client.chat.completions.create({
         model: model || "gpt-4o-mini",
-        temperature: Math.min(Math.max(temperature, 0), 1),
+        temperature: 0.0,
         messages: openAiMessages,
       });
 
       const reply = completion.choices[0]?.message?.content || "";
+      const hasBracketCitation = /\[\d+\]/.test(reply);
       const insufficientContext =
-        reply.toLowerCase().includes("do not contain sufficient information") ||
-        reply.toLowerCase().includes("does not contain sufficient information") ||
-        reply.toLowerCase().includes("cannot find sufficient matching information") ||
-        reply.toLowerCase().includes("insufficient matching information") ||
-        contextChunks.length === 0;
+        !hasBracketCitation &&
+        (reply.toLowerCase().includes("do not contain sufficient information") ||
+         reply.toLowerCase().includes("does not contain sufficient information") ||
+         reply.toLowerCase().includes("cannot find sufficient matching information") ||
+         reply.toLowerCase().includes("insufficient matching information") ||
+         contextChunks.length === 0);
 
       return NextResponse.json({
         success: true,
