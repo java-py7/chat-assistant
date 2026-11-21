@@ -75,7 +75,7 @@ export async function POST(req: NextRequest) {
     const isGemini = provider === "gemini" || (model.startsWith("gemini") && !isLocal);
     const isOpenAI = provider === "openai" || (model.startsWith("gpt") && !isLocal);
 
-    // 1. Universal Local / Custom Model Runtime (OpenAI-Compatible: LM Studio, llama.cpp, Ollama, vLLM)
+    // 1. Universal Local Inference Server (OpenAI-Compatible)
     if (isLocal) {
       const norm = normalizeLocalEndpoint(localUrl);
 
@@ -84,7 +84,7 @@ export async function POST(req: NextRequest) {
       if (isVercelServer && norm.isLocalhost) {
         return NextResponse.json(
           {
-            error: `Vercel Cloud Server Boundary: Cannot reach '${norm.rawUrl}' from Vercel's remote cloud servers. Your local LLM is running on your personal machine, while this serverless function runs in AWS cloud. Please run ChatAssistant locally (npm run dev) or connect directly from your browser using an HTTPS tunnel URL.`,
+            error: `Vercel Cloud Server Boundary: Cannot reach '${norm.rawUrl}' from Vercel's remote cloud servers. Your local inference server is running on your personal machine, while this serverless function runs in AWS cloud. Please run ChatAssistant locally (npm run dev) or connect directly from your browser using an HTTPS tunnel URL.`,
             isVercelProxyIssue: true,
           },
           { status: 502 }
@@ -143,17 +143,17 @@ export async function POST(req: NextRequest) {
 
       if (!reply && lastError) {
         const errMsg = lastError.message || String(lastError);
-        let friendlyError = `Connection failed to local server at ${norm.rawUrl}.`;
+        let friendlyError = `Connection failed to local inference server at ${norm.rawUrl}.`;
         if (errMsg.includes("401") || errMsg.includes("403")) {
           friendlyError = `Authentication error (401/403) at ${norm.rawUrl}. Please check your API key / Bearer token in Settings.`;
         } else if (errMsg.includes("404")) {
-          friendlyError = `Endpoint or model not found (404) at ${norm.rawUrl}. Ensure model '${model}' is loaded in your local runtime and the URL path includes /v1 (e.g. http://127.0.0.1:8080/v1).`;
+          friendlyError = `Endpoint or model not found (404) at ${norm.rawUrl}. Ensure model '${model}' is available on your local inference server and the endpoint path is correct.`;
         } else if (errMsg.includes("ECONNREFUSED") || errMsg.includes("fetch failed")) {
-          friendlyError = `Connection refused at ${norm.rawUrl}. Ensure your local server (llama.cpp, LM Studio, vLLM, etc.) is running and listening on this port.`;
+          friendlyError = `Connection refused at ${norm.rawUrl}. Ensure your local inference server is running and listening on this endpoint.`;
         } else if (errMsg.includes("timeout") || errMsg.includes("aborted")) {
           friendlyError = `Local model request timed out after 60 seconds at ${norm.rawUrl}. The model may still be loading or generating slowly.`;
         } else {
-          friendlyError = `Local inference error: ${errMsg}. Please verify that your local server is active and model '${model}' is ready.`;
+          friendlyError = `Local inference error: ${errMsg}. Please verify that your local inference server is active and model '${model}' is ready.`;
         }
 
         return NextResponse.json(

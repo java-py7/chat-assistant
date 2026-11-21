@@ -154,14 +154,14 @@ export function AssistantConfigView({
             className="text-[11px] font-mono text-neutral-500 hover:text-black dark:hover:text-white flex items-center gap-1"
           >
             <Settings className="w-3 h-3" />
-            <span>Manage Models & Runtime</span>
+            <span>Manage Models & Endpoints</span>
           </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-[11px] font-mono text-neutral-500 mb-1">
-              AI MODEL (PROVIDER: {selectedProvider.toUpperCase()})
+              AVAILABLE MODEL (PROVIDER: {selectedProvider.toUpperCase()})
             </label>
             {availableModels.length > 0 ? (
               <select

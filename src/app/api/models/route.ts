@@ -101,7 +101,7 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, models: chatModels });
     }
 
-    // 3. Local / Custom OpenAI-Compatible Server Models Fetching
+    // 3. Local Inference Server Models Discovery
     if (provider === "local") {
       const norm = normalizeLocalEndpoint(localUrl);
 
@@ -110,7 +110,7 @@ export async function POST(req: NextRequest) {
       if (isVercelServer && norm.isLocalhost) {
         return NextResponse.json(
           {
-            error: `Vercel Cloud Server Boundary: Cannot reach '${norm.rawUrl}' from Vercel's remote cloud servers. Your local LLM is running on your personal machine, while this serverless function runs in AWS cloud. Please run ChatAssistant locally (npm run dev) or connect directly from your browser using an HTTPS tunnel URL.`,
+            error: `Vercel Cloud Server Boundary: Cannot reach '${norm.rawUrl}' from Vercel's remote cloud servers. Your local inference server is running on your personal machine, while this serverless function runs in AWS cloud. Please run ChatAssistant locally (npm run dev) or connect directly from your browser using an HTTPS tunnel URL.`,
             isVercelProxyIssue: true,
           },
           { status: 502 }
@@ -212,15 +212,15 @@ export async function POST(req: NextRequest) {
       }
 
       if (fetchedModels.length === 0) {
-        let userAdvice = `Could not connect to local model runtime at ${norm.rawUrl}.`;
+        let userAdvice = `Could not connect to local inference server at ${norm.rawUrl}.`;
         if (lastErrorStatus === 401 || lastErrorStatus === 403) {
           userAdvice = `Authentication required (${lastErrorStatus}) at ${norm.rawUrl}. Please provide an API key or Bearer token in Settings.`;
         } else if (lastErrorStatus === 404) {
-          userAdvice = `Models route not found (404) at ${norm.rawUrl}. Verify that your local server (e.g. llama.cpp, LM Studio, vLLM) exposes a /v1/models endpoint, or enter your model name manually.`;
+          userAdvice = `Models route not found (404) at ${norm.rawUrl}. Verify that your local inference server exposes an OpenAI-compatible /v1/models or /models endpoint, or enter your model name manually.`;
         } else if (lastErrorMessage.includes("fetch failed") || lastErrorMessage.includes("ECONNREFUSED")) {
-          userAdvice = `Connection refused at ${norm.rawUrl}. Please verify your local LLM server is actively running and listening on this host and port.`;
+          userAdvice = `Connection refused at ${norm.rawUrl}. Please verify your local inference server is actively running and listening on this endpoint.`;
         } else if (lastErrorMessage.includes("timeout")) {
-          userAdvice = `Connection to ${norm.rawUrl} timed out after 8 seconds. Please ensure your local server is responsive.`;
+          userAdvice = `Connection to ${norm.rawUrl} timed out after 8 seconds. Please ensure your local inference server is responsive.`;
         }
 
         return NextResponse.json(

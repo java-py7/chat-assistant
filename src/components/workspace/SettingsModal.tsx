@@ -348,8 +348,8 @@ export function SettingsModal({
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="Model Providers & Local Runtime"
-      description="Connect cloud AI APIs or any local OpenAI-compatible inference server (LM Studio, llama.cpp, Ollama, vLLM)."
+      title="Model Providers & Inference Settings"
+      description="Connect cloud AI APIs or any local OpenAI-compatible inference server."
       maxWidth="xl"
     >
       <form onSubmit={handleSaveAll} className="space-y-4 pt-2">
@@ -400,7 +400,7 @@ export function SettingsModal({
                 : "text-neutral-500 hover:text-black dark:hover:text-white"
             }`}
           >
-            Local / Custom API
+            Local Inference Server
           </button>
         </div>
 
@@ -496,13 +496,13 @@ export function SettingsModal({
           </div>
         )}
 
-        {/* Tab 3: Universal Local / Custom API (Runtime-Agnostic) */}
+        {/* Tab 3: Local Inference Server (Runtime-Agnostic) */}
         {activeTab === "local" && (
           <div className="p-4 bg-neutral-100 dark:bg-[#121212] space-y-4 shadow-xs">
             <div className="flex items-center justify-between">
               <span className="text-xs font-mono font-medium text-black dark:text-white flex items-center gap-1.5">
                 <Server className="w-3.5 h-3.5 text-neutral-700 dark:text-neutral-300" />
-                LOCAL / CUSTOM API CONFIGURATION (OPENAI-COMPATIBLE)
+                LOCAL INFERENCE SERVER (OPENAI-COMPATIBLE)
               </span>
               <span className="text-[11px] font-mono text-neutral-500">
                 {localTestStatus === "success" ? (
@@ -511,7 +511,7 @@ export function SettingsModal({
                     Connected
                   </span>
                 ) : currentProviderModels.length > 0 ? (
-                  `${currentProviderModels.length} models configured`
+                  `${currentProviderModels.length} available models`
                 ) : (
                   "Not connected"
                 )}
@@ -522,10 +522,10 @@ export function SettingsModal({
             <div>
               <div className="flex items-center justify-between mb-1">
                 <label className="block text-[11px] font-mono text-neutral-500">
-                  ENDPOINT URL (REQUIRED)
+                  LOCAL API ENDPOINT (REQUIRED)
                 </label>
                 <span className="text-[10px] font-mono text-neutral-400">
-                  e.g. http://localhost:1234/v1
+                  e.g. http://127.0.0.1:8080 or http://localhost:PORT/v1
                 </span>
               </div>
               <Input
@@ -534,11 +534,11 @@ export function SettingsModal({
                   setLocalServerUrl(e.target.value);
                   setLocalTestStatus("idle");
                 }}
-                placeholder="http://localhost:1234/v1"
+                placeholder="http://127.0.0.1:8080"
                 className="font-mono text-xs"
               />
               <p className="text-[10px] text-neutral-400 mt-1">
-                Connects to any local inference server exposing an OpenAI-compatible API (LM Studio, llama.cpp server, Ollama, vLLM, LocalAI, Jan, etc.).
+                Connects to any local inference server exposing an OpenAI-compatible API.
               </p>
             </div>
 
@@ -565,11 +565,11 @@ export function SettingsModal({
             <div className="space-y-2 pt-1 border-t border-neutral-200 dark:border-neutral-800">
               <div className="flex items-center justify-between">
                 <label className="block text-[11px] font-mono text-neutral-500">
-                  MODEL SELECTION
+                  AVAILABLE MODELS
                 </label>
                 {currentProviderModels.length > 0 && (
                   <span className="text-[10px] font-mono text-emerald-500">
-                    {currentProviderModels.length} models available
+                    {currentProviderModels.length} available models
                   </span>
                 )}
               </div>
@@ -602,13 +602,13 @@ export function SettingsModal({
               {/* Manual Model ID Fallback */}
               <div>
                 <label className="block text-[10px] font-mono text-neutral-400 mb-1">
-                  Or enter model ID manually (if discovery is unavailable):
+                  Or enter model ID manually (if model discovery is unavailable):
                 </label>
                 <div className="flex gap-2">
                   <Input
                     value={localCustomModel}
                     onChange={(e) => setLocalCustomModel(e.target.value)}
-                    placeholder="e.g. qwen2.5-7b, llama-3.2, mistral..."
+                    placeholder="e.g. custom-model-id"
                     className="font-mono text-xs"
                   />
                   <Button
@@ -668,7 +668,7 @@ export function SettingsModal({
                   </span>
                 </div>
                 <div className="text-neutral-700 dark:text-neutral-300 text-[11px]">
-                  Verified Model: <span className="font-bold">{localTestResult.model}</span>
+                  Available Model: <span className="font-bold">{localTestResult.model}</span>
                 </div>
                 <div className="text-[10px] text-neutral-500 truncate">
                   Response test snippet: &ldquo;{localTestResult.sampleReply}&rdquo;
@@ -690,10 +690,10 @@ export function SettingsModal({
             <div className="p-2.5 bg-neutral-200/50 dark:bg-[#181818]/50 text-[11px] text-neutral-500 space-y-1">
               <div className="flex items-center gap-1 font-mono text-neutral-600 dark:text-neutral-400">
                 <Globe className="w-3.5 h-3.5" />
-                <span>Runtime Independence & Networking</span>
+                <span>Server Networking & Endpoint Access</span>
               </div>
               <p className="leading-relaxed">
-                ChatAssistant connects directly to the URL specified without managing, launching, or locking into any specific runtime. When deployed online over HTTPS, ensure your local server permits CORS requests from your browser.
+                ChatAssistant connects directly to the configured endpoint without requiring or locking into any specific runtime. When connecting from a remote deployment over HTTPS, ensure your inference server accepts requests or is exposed via a secure tunnel.
               </p>
             </div>
           </div>
@@ -710,14 +710,14 @@ export function SettingsModal({
         {fetchSuccessCount !== null && (
           <div className="p-3 bg-neutral-200 dark:bg-[#1c1c1c] text-xs text-black dark:text-white flex items-center gap-2 font-mono">
             <Check className="w-4 h-4 text-emerald-500 shrink-0" />
-            <span>Successfully fetched {fetchSuccessCount} genuine models from {activeTab === "local" ? "Local Server" : activeTab}.</span>
+            <span>Successfully discovered {fetchSuccessCount} available models from {activeTab === "local" ? "Local Inference Server" : activeTab}.</span>
           </div>
         )}
 
         {/* Fetched Models List for Current Provider */}
         <div className="p-3 bg-neutral-100 dark:bg-[#121212] space-y-2">
           <div className="text-[11px] font-mono text-neutral-500 flex items-center justify-between">
-            <span>VERIFIED MODELS FOR {activeTab === "local" ? "LOCAL RUNTIME" : activeTab.toUpperCase()} ({currentProviderModels.length})</span>
+            <span>AVAILABLE MODELS FOR {activeTab === "local" ? "LOCAL INFERENCE SERVER" : activeTab.toUpperCase()} ({currentProviderModels.length})</span>
             {currentProviderModels.length > 0 && (
               <span className="text-emerald-500 font-mono">READY FOR ASSISTANTS</span>
             )}
@@ -725,7 +725,7 @@ export function SettingsModal({
 
           {currentProviderModels.length === 0 ? (
             <div className="py-3 text-center text-xs text-neutral-400 font-mono">
-              No models fetched yet for {activeTab === "local" ? "local server" : activeTab}. Enter endpoint and click Fetch Models.
+              No models discovered yet for {activeTab === "local" ? "Local Inference Server" : activeTab}. Enter endpoint and click Fetch Models.
             </div>
           ) : (
             <div className="max-h-36 overflow-y-auto space-y-1">

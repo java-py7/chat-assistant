@@ -320,7 +320,7 @@ export function formatLocalError(
 
   // 1. Browser Mixed-Content & Private Network Access (PNA)
   if (isBrowserHttps && norm.isLocalhost && norm.rawUrl.startsWith("http://")) {
-    return `Browser Security Restriction: When accessing ChatAssistant over HTTPS (e.g. Vercel), modern browsers block insecure HTTP requests to local loopback addresses (${norm.rawUrl}). To connect your local LLM from this web deployment: 1) Expose your local server via an HTTPS tunnel (e.g. ngrok: 'ngrok http 8080' or Cloudflare Tunnel) and enter the https:// tunnel URL, or 2) Run ChatAssistant locally (http://localhost:3000).`;
+    return `Browser Security Restriction: When accessing ChatAssistant over HTTPS (e.g. Vercel), modern browsers block insecure HTTP requests to local loopback addresses (${norm.rawUrl}). To connect your local inference server from this web deployment: 1) Expose your local server via a secure HTTPS tunnel and enter the https:// tunnel URL, or 2) Run ChatAssistant locally (http://localhost:3000).`;
   }
 
   // 2. Vercel cloud server attempting to proxy localhost
@@ -329,12 +329,12 @@ export function formatLocalError(
     (process.env.VERCEL === "1" || Boolean(process.env.VERCEL_ENV)) &&
     norm.isLocalhost
   ) {
-    return `Vercel Cloud Server Boundary: Cannot reach '${norm.rawUrl}' from Vercel's remote cloud servers. Your local LLM is running on your personal machine, while this serverless function runs in AWS cloud. Please run ChatAssistant locally or connect directly using an HTTPS tunnel URL.`;
+    return `Vercel Cloud Server Boundary: Cannot reach '${norm.rawUrl}' from Vercel's remote cloud servers. Your local inference server is running on your personal machine, while this serverless function runs in AWS cloud. Please run ChatAssistant locally or connect directly using an HTTPS tunnel URL.`;
   }
 
   // 3. Connection refused
   if (errLower.includes("econnrefused") || errLower.includes("fetch failed") || errLower.includes("failed to fetch")) {
-    return `Connection refused at ${norm.rawUrl}. Please verify your local LLM server (llama.cpp, LM Studio, etc.) is running and listening on this host and port.`;
+    return `Connection refused at ${norm.rawUrl}. Please verify your local inference server is actively running and listening on this endpoint.`;
   }
 
   // 4. Authentication error
