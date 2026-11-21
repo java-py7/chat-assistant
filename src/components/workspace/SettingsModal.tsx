@@ -2,8 +2,16 @@ import React, { useState } from "react";
 import { Modal } from "@/components/ui/Modal";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
-import { AppSettings } from "@/types/assistant";
-import { Check } from "lucide-react";
+import { AppSettings, AvailableModel, ModelProvider } from "@/types/assistant";
+import {
+  Check,
+  Loader2,
+  AlertCircle,
+  RefreshCw,
+  Server,
+  Sparkles,
+  Cpu,
+} from "lucide-react";
 
 interface SettingsModalProps {
   isOpen: boolean;
@@ -18,25 +26,83 @@ export function SettingsModal({
   settings,
   onSave,
 }: SettingsModalProps) {
+  const [activeTab, setActiveTab] = useState<ModelProvider>(settings.activeProvider || "gemini");
   const [geminiApiKey, setGeminiApiKey] = useState(settings.geminiApiKey || "");
   const [openaiApiKey, setOpenaiApiKey] = useState(settings.openaiApiKey || "");
-  const [project2GatewayUrl, setProject2GatewayUrl] = useState(
-    settings.project2GatewayUrl || "http://localhost:11434/v1"
+  const [localServerUrl, setLocalServerUrl] = useState(
+    settings.localServerUrl || "http://localhost:11434"
   );
-  const [project2ApiKey, setProject2ApiKey] = useState(settings.project2ApiKey || "");
-  const [project2ModelName, setProject2ModelName] = useState(
-    settings.project2ModelName || "llama3"
+  const [discoveredModels, setDiscoveredModels] = useState<AvailableModel[]>(
+    settings.discoveredModels || []
   );
+
+  // Fetch status
+  const [isFetching, setIsFetching] = useState(false);
+  const [fetchError, setFetchError] = useState<string | null>(null);
+  const [fetchSuccessCount, setFetchSuccessCount] = useState<number | null>(null);
   const [savedSuccess, setSavedSuccess] = useState(false);
 
-  const handleSubmit = (e: React.FormEvent) => {
+  // Fetch actual models dynamically from provider API
+  const handleFetchModels = async (provider: ModelProvider) => {
+    setIsFetching(true);
+    setFetchError(null);
+    setFetchSuccessCount(null);
+
+    const apiKey =
+      provider === "gemini"
+        ? geminiApiKey.trim()
+        : provider === "openai"
+        ? openaiApiKey.trim()
+        : undefined;
+
+    const localUrl = provider === "local" ? localServerUrl.trim() : undefined;
+
+    try {
+      const res = await fetch("/api/models", {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({ provider, apiKey, localUrl }),
+      });
+
+      const data = await res.json();
+
+      if (!res.ok) {
+        throw new Error(data.error || `Failed to fetch models for ${provider}`);
+      }
+
+      if (data.models && Array.isArray(data.models)) {
+        // Merge with existing discovered models, replacing ones from this provider
+        const otherProviderModels = discoveredModels.filter((m) => m.provider !== provider);
+        const updated = [...otherProviderModels, ...data.models];
+        setDiscoveredModels(updated);
+        setFetchSuccessCount(data.models.length);
+
+        // Auto save newly discovered models
+        onSave({
+          discoveredModels: updated,
+          activeProvider: provider,
+          ...(provider === "gemini" ? { geminiApiKey: apiKey } : {}),
+          ...(provider === "openai" ? { openaiApiKey: apiKey } : {}),
+          ...(provider === "local" ? { localServerUrl } : {}),
+        });
+      }
+    } catch (err: unknown) {
+      console.error("Fetch models error:", err);
+      const msg = err instanceof Error ? err.message : "Error connecting to provider";
+      setFetchError(msg);
+    } finally {
+      setIsFetching(false);
+    }
+  };
+
+  const handleSaveAll = (e: React.FormEvent) => {
     e.preventDefault();
     onSave({
       geminiApiKey: geminiApiKey.trim(),
       openaiApiKey: openaiApiKey.trim(),
-      project2GatewayUrl: project2GatewayUrl.trim(),
-      project2ApiKey: project2ApiKey.trim(),
-      project2ModelName: project2ModelName.trim(),
+      localServerUrl: localServerUrl.trim(),
+      activeProvider: activeTab,
+      discoveredModels,
     });
     setSavedSuccess(true);
     setTimeout(() => {
@@ -45,95 +111,250 @@ export function SettingsModal({
     }, 800);
   };
 
+  const currentProviderModels = discoveredModels.filter((m) => m.provider === activeTab);
+
   return (
     <Modal
       isOpen={isOpen}
       onClose={onClose}
-      title="API Keys & Model Runtime"
-      description="Keys are stored exclusively in your browser and used securely server-side."
-      maxWidth="lg"
+      title="Model Providers & Local Runtime"
+      description="Connect real model APIs or your local inference server. Models are fetched dynamically."
+      maxWidth="xl"
     >
-      <form onSubmit={handleSubmit} className="space-y-4 pt-2">
-        <div className="p-3 bg-neutral-100 dark:bg-[#141414] text-xs text-neutral-600 dark:text-neutral-400 leading-relaxed font-mono">
-          Security: Keys are never exposed publicly and are executed only through server-side Next.js route handlers.
+      <form onSubmit={handleSaveAll} className="space-y-4 pt-2">
+        {/* Provider Tabs */}
+        <div className="grid grid-cols-3 gap-1 p-1 bg-neutral-100 dark:bg-[#141414]">
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("gemini");
+              setFetchError(null);
+              setFetchSuccessCount(null);
+            }}
+            className={`py-2 text-xs font-mono transition-colors text-center ${
+              activeTab === "gemini"
+                ? "bg-white dark:bg-[#202020] text-black dark:text-white font-medium shadow-xs"
+                : "text-neutral-500 hover:text-black dark:hover:text-white"
+            }`}
+          >
+            Google Gemini
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("openai");
+              setFetchError(null);
+              setFetchSuccessCount(null);
+            }}
+            className={`py-2 text-xs font-mono transition-colors text-center ${
+              activeTab === "openai"
+                ? "bg-white dark:bg-[#202020] text-black dark:text-white font-medium shadow-xs"
+                : "text-neutral-500 hover:text-black dark:hover:text-white"
+            }`}
+          >
+            OpenAI
+          </button>
+
+          <button
+            type="button"
+            onClick={() => {
+              setActiveTab("local");
+              setFetchError(null);
+              setFetchSuccessCount(null);
+            }}
+            className={`py-2 text-xs font-mono transition-colors text-center ${
+              activeTab === "local"
+                ? "bg-white dark:bg-[#202020] text-black dark:text-white font-medium shadow-xs"
+                : "text-neutral-500 hover:text-black dark:hover:text-white"
+            }`}
+          >
+            Local Runtime (Ollama)
+          </button>
         </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-mono text-neutral-500">
-              GOOGLE GEMINI API KEY
-            </label>
-            <span className="text-[11px] text-neutral-400 font-mono">
-              {geminiApiKey ? "CONFIGURED" : "OPTIONAL"}
-            </span>
-          </div>
-          <Input
-            type="password"
-            value={geminiApiKey}
-            onChange={(e) => setGeminiApiKey(e.target.value)}
-            placeholder="AIzaSy..."
-          />
-        </div>
+        {/* Tab 1: Google Gemini */}
+        {activeTab === "gemini" && (
+          <div className="p-4 bg-neutral-100 dark:bg-[#121212] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono font-medium text-black dark:text-white">
+                GOOGLE GEMINI API CONFIGURATION
+              </span>
+              <span className="text-[11px] font-mono text-neutral-500">
+                {currentProviderModels.length > 0
+                  ? `${currentProviderModels.length} models verified`
+                  : "No models fetched"}
+              </span>
+            </div>
 
-        <div>
-          <div className="flex items-center justify-between mb-1">
-            <label className="text-xs font-mono text-neutral-500">
-              OPENAI API KEY
-            </label>
-            <span className="text-[11px] text-neutral-400 font-mono">
-              {openaiApiKey ? "CONFIGURED" : "OPTIONAL"}
-            </span>
-          </div>
-          <Input
-            type="password"
-            value={openaiApiKey}
-            onChange={(e) => setOpenaiApiKey(e.target.value)}
-            placeholder="sk-..."
-          />
-        </div>
-
-        <div className="p-4 bg-neutral-100 dark:bg-[#141414] space-y-3">
-          <div className="text-xs font-mono font-medium text-black dark:text-white">
-            PROJECT 2 MODEL GATEWAY / LOCAL RUNTIME
-          </div>
-
-          <div>
-            <label className="block text-[11px] font-mono text-neutral-500 mb-1">
-              GATEWAY BASE URL
-            </label>
-            <Input
-              value={project2GatewayUrl}
-              onChange={(e) => setProject2GatewayUrl(e.target.value)}
-              placeholder="e.g. http://localhost:11434/v1"
-            />
-          </div>
-
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-2">
             <div>
               <label className="block text-[11px] font-mono text-neutral-500 mb-1">
-                MODEL NAME
+                API KEY
               </label>
-              <Input
-                value={project2ModelName}
-                onChange={(e) => setProject2ModelName(e.target.value)}
-                placeholder="e.g. llama3, mistral"
-              />
+              <div className="flex gap-2">
+                <Input
+                  type="password"
+                  value={geminiApiKey}
+                  onChange={(e) => setGeminiApiKey(e.target.value)}
+                  placeholder="AIzaSy..."
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleFetchModels("gemini")}
+                  disabled={isFetching || !geminiApiKey.trim()}
+                  loading={isFetching}
+                  className="shrink-0 text-xs font-mono"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                  Fetch Models
+                </Button>
+              </div>
             </div>
+
+            <p className="text-[11px] text-neutral-500">
+              Only genuine models returned from the Gemini API for this key will be available.
+            </p>
+          </div>
+        )}
+
+        {/* Tab 2: OpenAI */}
+        {activeTab === "openai" && (
+          <div className="p-4 bg-neutral-100 dark:bg-[#121212] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono font-medium text-black dark:text-white">
+                OPENAI API CONFIGURATION
+              </span>
+              <span className="text-[11px] font-mono text-neutral-500">
+                {currentProviderModels.length > 0
+                  ? `${currentProviderModels.length} models verified`
+                  : "No models fetched"}
+              </span>
+            </div>
+
             <div>
               <label className="block text-[11px] font-mono text-neutral-500 mb-1">
-                GATEWAY TOKEN (OPTIONAL)
+                API KEY
               </label>
-              <Input
-                type="password"
-                value={project2ApiKey}
-                onChange={(e) => setProject2ApiKey(e.target.value)}
-                placeholder="Bearer token"
-              />
+              <div className="flex gap-2">
+                <Input
+                  type="password"
+                  value={openaiApiKey}
+                  onChange={(e) => setOpenaiApiKey(e.target.value)}
+                  placeholder="sk-..."
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleFetchModels("openai")}
+                  disabled={isFetching || !openaiApiKey.trim()}
+                  loading={isFetching}
+                  className="shrink-0 text-xs font-mono"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                  Fetch Models
+                </Button>
+              </div>
             </div>
+
+            <p className="text-[11px] text-neutral-500">
+              Dynamically fetches supported chat models from OpenAI API for your account.
+            </p>
           </div>
+        )}
+
+        {/* Tab 3: Local Runtime (Ollama / Local Inference) */}
+        {activeTab === "local" && (
+          <div className="p-4 bg-neutral-100 dark:bg-[#121212] space-y-3 shadow-xs">
+            <div className="flex items-center justify-between">
+              <span className="text-xs font-mono font-medium text-black dark:text-white flex items-center gap-1.5">
+                <Server className="w-3.5 h-3.5" />
+                LOCAL INFERENCE SERVER (OLLAMA / LOCALAI)
+              </span>
+              <span className="text-[11px] font-mono text-neutral-500">
+                {currentProviderModels.length > 0
+                  ? `${currentProviderModels.length} local models found`
+                  : "Not connected"}
+              </span>
+            </div>
+
+            <div>
+              <label className="block text-[11px] font-mono text-neutral-500 mb-1">
+                SERVER ENDPOINT URL
+              </label>
+              <div className="flex gap-2">
+                <Input
+                  value={localServerUrl}
+                  onChange={(e) => setLocalServerUrl(e.target.value)}
+                  placeholder="http://localhost:11434"
+                />
+                <Button
+                  type="button"
+                  variant="secondary"
+                  size="sm"
+                  onClick={() => handleFetchModels("local")}
+                  disabled={isFetching || !localServerUrl.trim()}
+                  loading={isFetching}
+                  className="shrink-0 text-xs font-mono"
+                >
+                  <RefreshCw className="w-3.5 h-3.5 mr-1" />
+                  Connect & Query
+                </Button>
+              </div>
+            </div>
+
+            <p className="text-[11px] text-neutral-500 leading-relaxed">
+              Connect to your local Ollama or OpenAI-compatible server. Queries the local endpoint directly. Does not run automated scans or launch background processes.
+            </p>
+          </div>
+        )}
+
+        {/* Status Alerts */}
+        {fetchError && (
+          <div className="p-3 bg-red-50 dark:bg-red-950/30 text-xs text-red-600 dark:text-red-400 flex items-start gap-2">
+            <AlertCircle className="w-4 h-4 shrink-0 mt-0.5" />
+            <span className="leading-relaxed">{fetchError}</span>
+          </div>
+        )}
+
+        {fetchSuccessCount !== null && (
+          <div className="p-3 bg-neutral-200 dark:bg-[#1c1c1c] text-xs text-black dark:text-white flex items-center gap-2 font-mono">
+            <Check className="w-4 h-4 text-emerald-500 shrink-0" />
+            <span>Successfully fetched {fetchSuccessCount} genuine models from {activeTab}.</span>
+          </div>
+        )}
+
+        {/* Fetched Models List for Current Provider */}
+        <div className="p-3 bg-neutral-100 dark:bg-[#121212] space-y-2">
+          <div className="text-[11px] font-mono text-neutral-500 flex items-center justify-between">
+            <span>VERIFIED MODELS FOR {activeTab.toUpperCase()} ({currentProviderModels.length})</span>
+            {currentProviderModels.length > 0 && (
+              <span className="text-emerald-500 font-mono">AVAILABLE FOR ASSISTANTS</span>
+            )}
+          </div>
+
+          {currentProviderModels.length === 0 ? (
+            <div className="py-4 text-center text-xs text-neutral-400 font-mono">
+              No models fetched yet for {activeTab}. Enter details above and click Fetch Models.
+            </div>
+          ) : (
+            <div className="max-h-40 overflow-y-auto space-y-1">
+              {currentProviderModels.map((m) => (
+                <div
+                  key={m.id}
+                  className="p-2 bg-white dark:bg-[#181818] text-xs font-mono flex items-center justify-between shadow-xs"
+                >
+                  <span className="font-medium text-black dark:text-white">{m.name}</span>
+                  <span className="text-[10px] text-neutral-400 capitalize">{m.provider}</span>
+                </div>
+              ))}
+            </div>
+          )}
         </div>
 
-        <div className="flex items-center justify-end gap-3 pt-4">
+        <div className="flex items-center justify-end gap-3 pt-3">
           <Button type="button" variant="ghost" size="sm" onClick={onClose}>
             Cancel
           </Button>

@@ -24,10 +24,9 @@ const DEFAULT_SETTINGS: AppSettings = {
   theme: "dark",
   geminiApiKey: "",
   openaiApiKey: "",
-  project2GatewayUrl: "http://localhost:11434/v1",
-  project2ApiKey: "",
-  project2ModelName: "llama3",
-  preferredProvider: "gemini",
+  localServerUrl: "http://localhost:11434",
+  activeProvider: "gemini",
+  discoveredModels: [],
 };
 
 function safeGetItem<T>(key: string, defaultValue: T): T {

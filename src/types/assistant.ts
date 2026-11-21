@@ -1,15 +1,16 @@
-export type SupportedModel =
-  | 'gemini-2.0-flash'
-  | 'gemini-1.5-flash'
-  | 'gemini-1.5-pro'
-  | 'gpt-4o-mini'
-  | 'gpt-4o'
-  | 'project2-gateway';
+export type ModelProvider = 'gemini' | 'openai' | 'local';
+
+export interface AvailableModel {
+  id: string;
+  name: string;
+  provider: ModelProvider;
+  description?: string;
+}
 
 export type SupportedEmbeddingModel =
   | 'gemini-text-embedding-004'
   | 'openai-text-embedding-3-small'
-  | 'local-fast-vector';
+  | 'local-semantic-vector';
 
 export type SourceType = 'pdf' | 'docx' | 'txt' | 'url';
 
@@ -30,7 +31,8 @@ export interface Assistant {
   description: string;
   intendedUse: string;
   systemInstructions: string;
-  model: SupportedModel;
+  model: string; // Dynamic model ID (e.g. gemini-2.0-flash, gpt-4o, llama3:latest)
+  modelProvider: ModelProvider;
   embeddingModel: SupportedEmbeddingModel;
   retrievalSettings: RetrievalSettings;
   visibility: AssistantVisibility;
@@ -121,8 +123,7 @@ export interface AppSettings {
   theme: 'dark' | 'light';
   geminiApiKey: string;
   openaiApiKey: string;
-  project2GatewayUrl: string;
-  project2ApiKey: string;
-  project2ModelName: string;
-  preferredProvider: 'gemini' | 'openai' | 'project2';
+  localServerUrl: string; // e.g. http://localhost:11434
+  activeProvider: ModelProvider;
+  discoveredModels: AvailableModel[];
 }

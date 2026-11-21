@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import OpenAI from "openai";
 
-
 interface ContextChunk {
   index: number;
   text: string;
@@ -17,9 +16,10 @@ export async function POST(req: NextRequest) {
       contextChunks = [],
       systemInstructions = "You are a knowledgeable, accurate enterprise assistant.",
       model = "gemini-2.0-flash",
+      provider = "gemini",
       temperature = 0.2,
       apiKey,
-      customGateway,
+      localUrl = "http://localhost:11434",
     } = await req.json();
 
     if (!messages || !Array.isArray(messages) || messages.length === 0) {
@@ -52,18 +52,105 @@ Do NOT fabricate, guess, extrapolate, or invent internal company facts, policies
 ${formattedContext ? formattedContext : "(No knowledge sources were matched for this query)"}
 `.trim();
 
-    const isGemini = model.startsWith("gemini");
-    const isOpenAI = model.startsWith("gpt");
-    const isProject2 = model === "project2-gateway" || Boolean(customGateway?.url);
+    const isLocal = provider === "local" || Boolean(localUrl && !apiKey);
+    const isGemini = provider === "gemini" || (model.startsWith("gemini") && !isLocal);
+    const isOpenAI = provider === "openai" || (model.startsWith("gpt") && !isLocal);
 
-    // 1. Google Gemini
+    // 1. Local Model Runtime (Ollama / Local Server)
+    if (isLocal) {
+      const baseUrl = (localUrl || "http://localhost:11434").replace(/\/$/, "");
+
+      try {
+        // Attempt OpenAI-compatible endpoint first (/v1/chat/completions)
+        const localClient = new OpenAI({
+          baseURL: `${baseUrl}/v1`,
+          apiKey: "local-no-key-required",
+        });
+
+        const localMessages = [
+          { role: "system" as const, content: groundInstructions },
+          ...messages.map((m: { role: string; content: string }) => ({
+            role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant",
+            content: m.content,
+          })),
+        ];
+
+        const completion = await localClient.chat.completions.create({
+          model: model || "llama3",
+          temperature: Math.min(Math.max(temperature, 0), 1),
+          messages: localMessages,
+        });
+
+        const reply = completion.choices[0]?.message?.content || "";
+        const insufficientContext =
+          reply.toLowerCase().includes("do not contain sufficient information") ||
+          reply.toLowerCase().includes("not enough information in the provided") ||
+          contextChunks.length === 0;
+
+        return NextResponse.json({
+          success: true,
+          reply,
+          insufficientContext,
+        });
+      } catch (openAiCompatErr) {
+        // Fallback to Ollama native chat endpoint (/api/chat)
+        try {
+          const ollamaRes = await fetch(`${baseUrl}/api/chat`, {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({
+              model: model || "llama3",
+              stream: false,
+              options: { temperature },
+              messages: [
+                { role: "system", content: groundInstructions },
+                ...messages.map((m: { role: string; content: string }) => ({
+                  role: m.role,
+                  content: m.content,
+                })),
+              ],
+            }),
+          });
+
+          if (!ollamaRes.ok) {
+            const errData = await ollamaRes.text();
+            throw new Error(`Ollama chat error (${ollamaRes.status}): ${errData}`);
+          }
+
+          const ollamaData = await ollamaRes.json();
+          const reply = ollamaData?.message?.content || "";
+
+          const insufficientContext =
+            reply.toLowerCase().includes("do not contain sufficient information") ||
+            reply.toLowerCase().includes("not enough information in the provided") ||
+            contextChunks.length === 0;
+
+          return NextResponse.json({
+            success: true,
+            reply,
+            insufficientContext,
+          });
+        } catch (ollamaErr: unknown) {
+          console.error("Local inference error:", ollamaErr);
+          const msg = ollamaErr instanceof Error ? ollamaErr.message : "Failed to connect to local model";
+          return NextResponse.json(
+            {
+              error: `Local inference failed at ${baseUrl}: ${msg}. Please ensure your local server is running and the model '${model}' is loaded.`,
+            },
+            { status: 502 }
+          );
+        }
+      }
+    }
+
+    // 2. Google Gemini
     if (isGemini) {
       const key = apiKey || process.env.GEMINI_API_KEY;
       if (!key) {
         return NextResponse.json(
           {
             error:
-              "Google Gemini API Key is required. Please set it in Settings or your environment variable.",
+              "Google Gemini API Key is required. Please configure your key in Sidebar → API Keys & Runtime.",
             needKey: true,
           },
           { status: 400 }
@@ -78,7 +165,6 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
         },
       });
 
-      // Format conversation history for Gemini
       const lastUserMsg = messages[messages.length - 1].content;
       const history = messages.slice(0, -1).map((m: { role: string; content: string }) => ({
         role: m.role === "assistant" ? "model" : "user",
@@ -115,14 +201,14 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
       });
     }
 
-    // 2. OpenAI
+    // 3. OpenAI
     if (isOpenAI) {
       const key = apiKey || process.env.OPENAI_API_KEY;
       if (!key) {
         return NextResponse.json(
           {
             error:
-              "OpenAI API Key is required. Please set it in Settings or your environment variable.",
+              "OpenAI API Key is required. Please configure your key in Sidebar → API Keys & Runtime.",
             needKey: true,
           },
           { status: 400 }
@@ -157,41 +243,7 @@ ${formattedContext ? formattedContext : "(No knowledge sources were matched for 
       });
     }
 
-    // 3. Project 2 Model Gateway / OpenAI-Compatible Runtime
-    if (isProject2) {
-      const baseURL = customGateway?.url || "http://localhost:11434/v1";
-      const key = customGateway?.key || apiKey || "not-needed";
-      const modelName = customGateway?.model || "llama3";
-
-      const client = new OpenAI({ baseURL, apiKey: key });
-      const gatewayMessages = [
-        { role: "system" as const, content: groundInstructions },
-        ...messages.map((m: { role: string; content: string }) => ({
-          role: (m.role === "assistant" ? "assistant" : "user") as "user" | "assistant",
-          content: m.content,
-        })),
-      ];
-
-      const completion = await client.chat.completions.create({
-        model: modelName,
-        temperature: Math.min(Math.max(temperature, 0), 1),
-        messages: gatewayMessages,
-      });
-
-      const reply = completion.choices[0]?.message?.content || "";
-      const insufficientContext =
-        reply.toLowerCase().includes("do not contain sufficient information") ||
-        reply.toLowerCase().includes("not enough information in the provided") ||
-        contextChunks.length === 0;
-
-      return NextResponse.json({
-        success: true,
-        reply,
-        insufficientContext,
-      });
-    }
-
-    return NextResponse.json({ error: `Unsupported model: ${model}` }, { status: 400 });
+    return NextResponse.json({ error: `Unsupported model provider: ${provider}` }, { status: 400 });
   } catch (err: unknown) {
     console.error("Chat API error:", err);
     const message = err instanceof Error ? err.message : "Chat generation failed";

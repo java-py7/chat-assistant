@@ -80,9 +80,9 @@ export function Sidebar({
       />
 
       {/* Slide-out Mobile/Desktop Drawer (Square, Borderless, Soft Deep Shadow) */}
-      <aside className="fixed inset-y-0 left-0 z-50 w-[85vw] max-w-xs sm:w-80 flex flex-col justify-between bg-white dark:bg-[#0a0a0a] text-neutral-900 dark:text-neutral-100 shadow-[10px_0_40px_rgba(0,0,0,0.85)] animate-in slide-in-from-left duration-200 select-none overflow-hidden">
+      <aside className="fixed inset-y-0 left-0 z-50 w-[85vw] max-w-xs sm:w-80 flex flex-col justify-between bg-[#e8eaee] dark:bg-[#090909] text-neutral-900 dark:text-neutral-100 shadow-[10px_0_40px_rgba(0,0,0,0.18)] dark:shadow-[10px_0_40px_rgba(0,0,0,0.85)] animate-in slide-in-from-left duration-200 select-none overflow-hidden">
         {/* Top Header */}
-        <div className="p-4 space-y-3 bg-neutral-100/70 dark:bg-[#070707]/70">
+        <div className="p-4 space-y-3 bg-[#dfe2e7] dark:bg-[#060606]">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
               {/* 2. Provided Chatbot Logo Asset */}
@@ -253,7 +253,7 @@ export function Sidebar({
         </div>
 
         {/* Bottom Utility Controls */}
-        <div className="p-4 bg-neutral-100/70 dark:bg-[#070707]/70 space-y-1">
+        <div className="p-4 bg-[#dfe2e7] dark:bg-[#060606] space-y-1">
           <button
             onClick={() => {
               onOpenSettings();

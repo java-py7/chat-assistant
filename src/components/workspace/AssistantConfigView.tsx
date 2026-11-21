@@ -1,22 +1,27 @@
 import React, { useState } from "react";
 import {
   Assistant,
-  SupportedModel,
+  AppSettings,
   SupportedEmbeddingModel,
   AssistantVisibility,
+  ModelProvider,
 } from "@/types/assistant";
 import { saveAssistant } from "@/lib/storage";
 import { Button } from "@/components/ui/Button";
 import { Input, Textarea } from "@/components/ui/Input";
-import { Check, Save } from "lucide-react";
+import { Check, Save, Settings, AlertCircle } from "lucide-react";
 
 interface AssistantConfigViewProps {
   assistant: Assistant;
+  settings: AppSettings;
+  onOpenSettings: () => void;
   onUpdate: (updated: Assistant) => void;
 }
 
 export function AssistantConfigView({
   assistant,
+  settings,
+  onOpenSettings,
   onUpdate,
 }: AssistantConfigViewProps) {
   const [name, setName] = useState(assistant.name);
@@ -25,7 +30,15 @@ export function AssistantConfigView({
   const [systemInstructions, setSystemInstructions] = useState(
     assistant.systemInstructions
   );
-  const [model, setModel] = useState<SupportedModel>(assistant.model);
+
+  const availableModels = settings.discoveredModels || [];
+  const [selectedModel, setSelectedModel] = useState<string>(
+    assistant.model || availableModels[0]?.id || "gemini-2.0-flash"
+  );
+  const [selectedProvider, setSelectedProvider] = useState<ModelProvider>(
+    assistant.modelProvider || availableModels[0]?.provider || "gemini"
+  );
+
   const [embeddingModel, setEmbeddingModel] = useState<SupportedEmbeddingModel>(
     assistant.embeddingModel || "gemini-text-embedding-004"
   );
@@ -41,6 +54,14 @@ export function AssistantConfigView({
   );
   const [isSaved, setIsSaved] = useState(false);
 
+  const handleModelChange = (modelId: string) => {
+    setSelectedModel(modelId);
+    const matched = availableModels.find((m) => m.id === modelId);
+    if (matched) {
+      setSelectedProvider(matched.provider);
+    }
+  };
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     const updated: Assistant = {
@@ -49,7 +70,8 @@ export function AssistantConfigView({
       description: description.trim(),
       intendedUse: intendedUse.trim(),
       systemInstructions: systemInstructions.trim(),
-      model,
+      model: selectedModel,
+      modelProvider: selectedProvider,
       embeddingModel,
       retrievalSettings: {
         topK: Number(topK),
@@ -120,29 +142,44 @@ export function AssistantConfigView({
         </div>
       </div>
 
-      {/* Model Selection */}
+      {/* Model Selection (Genuine Discovered Models) */}
       <div className="p-4 bg-neutral-100 dark:bg-[#121212] space-y-3 shadow-xs">
-        <div className="text-xs font-mono font-medium text-black dark:text-white">
-          MODEL & EMBEDDING RUNTIME
+        <div className="flex items-center justify-between">
+          <div className="text-xs font-mono font-medium text-black dark:text-white">
+            VERIFIED AI MODEL & EMBEDDING
+          </div>
+          <button
+            type="button"
+            onClick={onOpenSettings}
+            className="text-[11px] font-mono text-neutral-500 hover:text-black dark:hover:text-white flex items-center gap-1"
+          >
+            <Settings className="w-3 h-3" />
+            <span>Manage Models & Runtime</span>
+          </button>
         </div>
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
           <div>
             <label className="block text-[11px] font-mono text-neutral-500 mb-1">
-              AI MODEL
+              AI MODEL (PROVIDER: {selectedProvider.toUpperCase()})
             </label>
-            <select
-              value={model}
-              onChange={(e) => setModel(e.target.value as SupportedModel)}
-              className="w-full rounded-none border-0 bg-white dark:bg-[#181818] px-3.5 py-2.5 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
-            >
-              <option value="gemini-2.0-flash">Google Gemini 2.0 Flash</option>
-              <option value="gemini-1.5-flash">Google Gemini 1.5 Flash</option>
-              <option value="gemini-1.5-pro">Google Gemini 1.5 Pro</option>
-              <option value="gpt-4o-mini">OpenAI GPT-4o-mini</option>
-              <option value="gpt-4o">OpenAI GPT-4o</option>
-              <option value="project2-gateway">Project 2 Model Gateway</option>
-            </select>
+            {availableModels.length > 0 ? (
+              <select
+                value={selectedModel}
+                onChange={(e) => handleModelChange(e.target.value)}
+                className="w-full rounded-none border-0 bg-white dark:bg-[#181818] px-3.5 py-2.5 text-xs text-neutral-900 dark:text-neutral-100 focus:outline-none"
+              >
+                {availableModels.map((m) => (
+                  <option key={`${m.provider}-${m.id}`} value={m.id}>
+                    {m.name} ({m.provider.toUpperCase()})
+                  </option>
+                ))}
+              </select>
+            ) : (
+              <div className="p-2.5 bg-white dark:bg-[#181818] text-xs text-neutral-500">
+                <span>Model: {selectedModel}</span>
+              </div>
+            )}
           </div>
 
           <div>
@@ -162,8 +199,8 @@ export function AssistantConfigView({
               <option value="openai-text-embedding-3-small">
                 OpenAI text-embedding-3-small
               </option>
-              <option value="local-fast-vector">
-                Local Semantic Vectorizer (Offline)
+              <option value="local-semantic-vector">
+                Local Fast Semantic Vectorizer (Offline)
               </option>
             </select>
           </div>

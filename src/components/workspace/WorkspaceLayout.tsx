@@ -69,6 +69,7 @@ export function WorkspaceLayout({
         systemInstructions:
           "You are the official Company Knowledge Assistant. Use the company knowledge sources provided to formulate accurate, helpful answers. Cite sources with [1], [2], etc.",
         model: "gemini-2.0-flash",
+        modelProvider: "gemini",
         embeddingModel: "gemini-text-embedding-004",
         retrievalSettings: {
           topK: 4,
@@ -268,6 +269,8 @@ export function WorkspaceLayout({
           <div className="max-h-[78vh] overflow-y-auto pr-0 sm:pr-1">
             <AssistantConfigView
               assistant={activeAssistant}
+              settings={settings}
+              onOpenSettings={() => setIsSettingsModalOpen(true)}
               onUpdate={(updated) => {
                 setActiveAssistant(updated);
                 setAssistants(getAssistants());
@@ -305,6 +308,8 @@ export function WorkspaceLayout({
         isOpen={isCreateModalOpen}
         onClose={() => setIsCreateModalOpen(false)}
         onCreate={handleAssistantCreated}
+        settings={settings}
+        onOpenSettings={() => setIsSettingsModalOpen(true)}
       />
 
       {/* API Settings Modal */}

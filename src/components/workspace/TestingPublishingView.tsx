@@ -80,19 +80,16 @@ export function TestingPublishingView({
       const allChunks = await getChunks(assistant.id);
 
       let queryEmbedding: number[] = [];
+      const provider = assistant.modelProvider || "gemini";
       const activeKey =
-        settings.geminiApiKey ||
-        settings.openaiApiKey ||
-        settings.project2ApiKey;
+        provider === "openai"
+          ? settings.openaiApiKey
+          : provider === "gemini"
+          ? settings.geminiApiKey
+          : undefined;
 
-      if (activeKey) {
+      if (activeKey || provider === "local") {
         try {
-          const provider = settings.geminiApiKey
-            ? "gemini"
-            : settings.openaiApiKey
-            ? "openai"
-            : "project2";
-
           const embedRes = await fetch("/api/embed", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -100,11 +97,7 @@ export function TestingPublishingView({
               texts: [testQuery.trim()],
               provider,
               apiKey: activeKey,
-              customGateway: {
-                url: settings.project2GatewayUrl,
-                key: settings.project2ApiKey,
-                model: settings.project2ModelName,
-              },
+              localUrl: settings.localServerUrl,
             }),
           });
 

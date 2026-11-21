@@ -129,19 +129,16 @@ export function KnowledgeView({
 
         setUploadStatusText(`Generating vector embeddings for ${textChunks.length} chunks...`);
         let embeddings: number[][] = [];
+        const provider = assistant.modelProvider || "gemini";
         const activeKey =
-          settings.geminiApiKey ||
-          settings.openaiApiKey ||
-          settings.project2ApiKey;
+          provider === "openai"
+            ? settings.openaiApiKey
+            : provider === "gemini"
+            ? settings.geminiApiKey
+            : undefined;
 
-        if (activeKey) {
+        if (activeKey || provider === "local") {
           try {
-            const provider = settings.geminiApiKey
-              ? "gemini"
-              : settings.openaiApiKey
-              ? "openai"
-              : "project2";
-
             const embedRes = await fetch("/api/embed", {
               method: "POST",
               headers: { "Content-Type": "application/json" },
@@ -149,11 +146,7 @@ export function KnowledgeView({
                 texts: textChunks,
                 provider,
                 apiKey: activeKey,
-                customGateway: {
-                  url: settings.project2GatewayUrl,
-                  key: settings.project2ApiKey,
-                  model: settings.project2ModelName,
-                },
+                localUrl: settings.localServerUrl,
               }),
             });
 
@@ -273,19 +266,16 @@ export function KnowledgeView({
       }
 
       let embeddings: number[][] = [];
+      const provider = assistant.modelProvider || "gemini";
       const activeKey =
-        settings.geminiApiKey ||
-        settings.openaiApiKey ||
-        settings.project2ApiKey;
+        provider === "openai"
+          ? settings.openaiApiKey
+          : provider === "gemini"
+          ? settings.geminiApiKey
+          : undefined;
 
-      if (activeKey) {
+      if (activeKey || provider === "local") {
         try {
-          const provider = settings.geminiApiKey
-            ? "gemini"
-            : settings.openaiApiKey
-            ? "openai"
-            : "project2";
-
           const embedRes = await fetch("/api/embed", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
@@ -293,11 +283,7 @@ export function KnowledgeView({
               texts: textChunks,
               provider,
               apiKey: activeKey,
-              customGateway: {
-                url: settings.project2GatewayUrl,
-                key: settings.project2ApiKey,
-                model: settings.project2ModelName,
-              },
+              localUrl: settings.localServerUrl,
             }),
           });
 

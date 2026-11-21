@@ -2,7 +2,6 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import OpenAI from "openai";
 
-
 export async function POST(req: NextRequest) {
   try {
     const {
@@ -10,7 +9,7 @@ export async function POST(req: NextRequest) {
       model = "gemini-text-embedding-004",
       provider = "gemini",
       apiKey,
-      customGateway,
+      localUrl = "http://localhost:11434",
     } = await req.json();
 
     if (!texts || !Array.isArray(texts) || texts.length === 0) {
@@ -30,7 +29,6 @@ export async function POST(req: NextRequest) {
       const genAI = new GoogleGenerativeAI(key);
       const embedModel = genAI.getGenerativeModel({ model: "text-embedding-004" });
 
-      // Embed each text (batching or sequential for rate-limit protection)
       const embeddings: number[][] = [];
       for (const text of texts) {
         const result = await embedModel.embedContent(text.slice(0, 2048));
@@ -60,20 +58,33 @@ export async function POST(req: NextRequest) {
       return NextResponse.json({ success: true, embeddings });
     }
 
-    // 3. Project 2 Gateway / OpenAI-Compatible Runtime
-    if (provider === "project2" || customGateway?.url) {
-      const baseURL = customGateway?.url || "http://localhost:11434/v1";
-      const key = customGateway?.key || apiKey || "not-needed";
-      const modelName = customGateway?.model || "text-embedding-3-small";
+    // 3. Local Model Embeddings (Ollama / Local Server)
+    if (provider === "local") {
+      const baseUrl = (localUrl || "http://localhost:11434").replace(/\/$/, "");
 
-      const client = new OpenAI({ baseURL, apiKey: key });
-      const response = await client.embeddings.create({
-        model: modelName,
-        input: texts.map((t: string) => t.slice(0, 4000)),
-      });
+      try {
+        const localClient = new OpenAI({
+          baseURL: `${baseUrl}/v1`,
+          apiKey: "local-no-key-required",
+        });
 
-      const embeddings = response.data.map((d) => d.embedding);
-      return NextResponse.json({ success: true, embeddings });
+        const response = await localClient.embeddings.create({
+          model: model || "nomic-embed-text",
+          input: texts.map((t: string) => t.slice(0, 4000)),
+        });
+
+        const embeddings = response.data.map((d) => d.embedding);
+        return NextResponse.json({ success: true, embeddings });
+      } catch (localErr: unknown) {
+        console.warn("Local server embedding failed, using local semantic vectorizer:", localErr);
+        return NextResponse.json(
+          {
+            error: "Local embedding model not available or failed.",
+            needFallback: true,
+          },
+          { status: 400 }
+        );
+      }
     }
 
     return NextResponse.json(

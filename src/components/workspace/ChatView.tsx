@@ -112,31 +112,24 @@ export function ChatView({
       const allChunks = await getChunks(assistant.id);
 
       let queryEmbedding: number[] = [];
+      const currentProvider = assistant.modelProvider || "gemini";
       const activeKey =
-        settings.geminiApiKey ||
-        settings.openaiApiKey ||
-        settings.project2ApiKey;
+        currentProvider === "openai"
+          ? settings.openaiApiKey
+          : currentProvider === "gemini"
+          ? settings.geminiApiKey
+          : undefined;
 
-      if (activeKey) {
+      if (activeKey || currentProvider === "local") {
         try {
-          const provider = settings.geminiApiKey
-            ? "gemini"
-            : settings.openaiApiKey
-            ? "openai"
-            : "project2";
-
           const embedRes = await fetch("/api/embed", {
             method: "POST",
             headers: { "Content-Type": "application/json" },
             body: JSON.stringify({
               texts: [query],
-              provider,
+              provider: currentProvider,
               apiKey: activeKey,
-              customGateway: {
-                url: settings.project2GatewayUrl,
-                key: settings.project2ApiKey,
-                model: settings.project2ModelName,
-              },
+              localUrl: settings.localServerUrl,
             }),
           });
 
@@ -185,13 +178,10 @@ export function ChatView({
           contextChunks,
           systemInstructions: assistant.systemInstructions,
           model: assistant.model,
+          provider: currentProvider,
           temperature: assistant.retrievalSettings.temperature,
           apiKey: activeKey,
-          customGateway: {
-            url: settings.project2GatewayUrl,
-            key: settings.project2ApiKey,
-            model: settings.project2ModelName,
-          },
+          localUrl: settings.localServerUrl,
         }),
       });
 
