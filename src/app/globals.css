@@ -1,12 +1,14 @@
 @import "tailwindcss";
 
+@custom-variant dark (&:where(.dark, .dark *));
+
 @layer base {
   :root {
     --bg-base: #ffffff;
     --bg-surface: #f9f9f9;
     --bg-surface-hover: #f0f0f0;
-    --bg-subtle: #f5f5f5;
-    --bg-input: #f4f4f4;
+    --bg-subtle: #f4f4f4;
+    --bg-input: #f2f2f2;
     --text-primary: #0d0d0d;
     --text-secondary: #525252;
     --text-muted: #737373;
@@ -14,15 +16,13 @@
     --primary-foreground: #ffffff;
     --accent: #ececec;
     --accent-text: #0d0d0d;
-    --shadow-soft: 0 4px 20px -2px rgba(0, 0, 0, 0.05);
-    --shadow-float: 0 10px 30px -4px rgba(0, 0, 0, 0.08);
   }
 
   .dark {
     --bg-base: #000000;
-    --bg-surface: #0c0c0c;
-    --bg-surface-hover: #171717;
-    --bg-subtle: #121212;
+    --bg-surface: #0a0a0a;
+    --bg-surface-hover: #141414;
+    --bg-subtle: #111111;
     --bg-input: #121212;
     --text-primary: #ffffff;
     --text-secondary: #a3a3a3;
@@ -31,8 +31,6 @@
     --primary-foreground: #000000;
     --accent: #1e1e1e;
     --accent-text: #ffffff;
-    --shadow-soft: 0 4px 20px -2px rgba(0, 0, 0, 0.6);
-    --shadow-float: 0 12px 35px -4px rgba(0, 0, 0, 0.85);
   }
 }
 
@@ -50,23 +48,32 @@ body {
   padding: 0;
 }
 
-/* Square scrollbar without borders */
+/* 6. Hide scrollbars globally, keep scrolling 100% functional */
 ::-webkit-scrollbar {
-  width: 5px;
-  height: 5px;
-}
-::-webkit-scrollbar-track {
-  background: transparent;
-}
-::-webkit-scrollbar-thumb {
-  background: rgba(120, 120, 120, 0.25);
-}
-::-webkit-scrollbar-thumb:hover {
-  background: rgba(120, 120, 120, 0.45);
+  display: none !important;
+  width: 0 !important;
+  height: 0 !important;
 }
 
-/* Utility to ensure completely border-free UI */
-.no-border {
-  border: none !important;
-  outline: none !important;
+* {
+  -ms-overflow-style: none !important;  /* IE and Edge */
+  scrollbar-width: none !important;  /* Firefox */
+}
+
+/* Subtle background slow float animation for landing page */
+@keyframes subtleFloat {
+  0% {
+    transform: scale(1.02) translate(0%, 0%);
+  }
+  50% {
+    transform: scale(1.07) translate(-1%, -1%);
+  }
+  100% {
+    transform: scale(1.02) translate(0%, 0%);
+  }
+}
+
+.animate-subtle-float {
+  animation: subtleFloat 22s ease-in-out infinite;
+  will-change: transform;
 }

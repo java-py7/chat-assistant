@@ -30,7 +30,6 @@ import {
   AlertCircle,
   FileText,
   PanelLeft,
-  Sparkles,
 } from "lucide-react";
 
 interface ChatViewProps {
@@ -110,10 +109,8 @@ export function ChatView({
     setIsLoading(true);
 
     try {
-      // 1. Retrieve Knowledge Chunks
       const allChunks = await getChunks(assistant.id);
 
-      // 2. Vectorize User Query
       let queryEmbedding: number[] = [];
       const activeKey =
         settings.geminiApiKey ||
@@ -158,7 +155,6 @@ export function ChatView({
         queryEmbedding = generateLocalEmbedding(query);
       }
 
-      // 3. Cosine Similarity Vector Search
       const matches = searchKnowledgeChunks(
         queryEmbedding,
         allChunks,
@@ -169,7 +165,6 @@ export function ChatView({
       const citations = buildCitations(matches);
       const topSimilarity = matches[0]?.similarity || 0;
 
-      // 4. Construct Context & Call AI
       const contextChunks = matches.map((m, idx) => ({
         index: idx + 1,
         text: m.chunk.text,
@@ -313,7 +308,7 @@ export function ChatView({
                 <button
                   key={index}
                   onClick={() => handleCitationClick(citation)}
-                  className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded-none text-xs font-mono font-bold bg-neutral-200 dark:bg-[#222222] text-black dark:text-white hover:bg-neutral-300 dark:hover:bg-[#2c2c2c] transition-colors align-baseline cursor-pointer"
+                  className="inline-flex items-center px-1.5 py-0.2 mx-0.5 rounded-none text-xs font-mono font-bold bg-neutral-200 dark:bg-[#202020] text-black dark:text-white hover:bg-neutral-300 dark:hover:bg-[#282828] transition-colors align-baseline cursor-pointer"
                   title={`View Citation: ${citation.sourceName} (${Math.round(citation.similarity * 100)}% match)`}
                 >
                   [{citeNum}]
@@ -332,14 +327,17 @@ export function ChatView({
   return (
     <div className="flex-1 flex flex-col h-full overflow-hidden bg-white dark:bg-black text-neutral-900 dark:text-neutral-100 relative">
       {/* Floating Sidebar Toggle Button (Top-Left) */}
-      <div className="absolute top-4 left-4 z-20">
+      <div className="absolute top-3 left-3 sm:top-4 sm:left-4 z-20">
         <button
           onClick={onOpenSidebar}
-          className="p-2 rounded-none bg-neutral-100/90 dark:bg-[#141414]/90 text-neutral-600 dark:text-neutral-300 hover:text-black dark:hover:text-white shadow-sm transition-colors flex items-center gap-2 text-xs"
+          className="p-2 rounded-none bg-neutral-100/95 dark:bg-[#121212]/95 text-neutral-700 dark:text-neutral-300 hover:text-black dark:hover:text-white shadow-sm transition-colors flex items-center gap-2 text-xs"
           title="Open Sidebar"
+          aria-label="Open sidebar"
         >
           <PanelLeft className="w-4 h-4" />
-          <span className="hidden sm:inline font-medium">{assistant.name}</span>
+          <span className="hidden sm:inline font-medium truncate max-w-[150px]">
+            {assistant.name}
+          </span>
         </button>
       </div>
 
@@ -347,15 +345,20 @@ export function ChatView({
       {!hasMessages ? (
         /* Empty / Welcome State — Perfectly Centered ChatGPT Style */
         <div className="flex-1 flex flex-col items-center justify-center px-4 max-w-2xl mx-auto w-full my-auto text-center">
-          <div className="w-10 h-10 bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-sm tracking-tighter mb-4 shadow-sm">
-            CA
+          {/* 2. Provided Chatbot Logo Asset */}
+          <div className="w-12 h-12 flex items-center justify-center mb-3">
+            <img
+              src="/assets/logo.png"
+              alt="ChatAssistant Logo"
+              className="w-full h-full object-contain"
+            />
           </div>
 
-          <h2 className="text-2xl sm:text-3xl font-medium tracking-tight mb-2 text-neutral-900 dark:text-white">
+          <h2 className="text-xl sm:text-3xl font-medium tracking-tight mb-2 text-black dark:text-white">
             What can I help you find?
           </h2>
 
-          <p className="text-xs text-neutral-500 dark:text-neutral-400 mb-8 max-w-md">
+          <p className="text-xs sm:text-sm text-neutral-500 dark:text-neutral-400 mb-6 sm:mb-8 max-w-md px-2">
             {assistant.description ||
               `Ask anything grounded strictly in ${assistant.name}'s verified knowledge base.`}
           </p>
@@ -379,7 +382,7 @@ export function ChatView({
                 }}
                 placeholder={`Ask ${assistant.name} a question...`}
                 disabled={isLoading}
-                className="w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] pl-4 pr-12 py-3.5 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 resize-none transition-all"
+                className="w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] pl-4 pr-12 py-3.5 text-xs sm:text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 resize-none transition-all shadow-inner"
                 autoFocus
               />
 
@@ -403,7 +406,7 @@ export function ChatView({
                   "What are the official working hours and remote work policies?"
                 )
               }
-              className="p-3 bg-neutral-50 dark:bg-[#0e0e0e] hover:bg-neutral-100 dark:hover:bg-[#181818] text-xs text-neutral-700 dark:text-neutral-300 transition-colors shadow-xs"
+              className="p-3 bg-neutral-50 dark:bg-[#0c0c0c] hover:bg-neutral-100 dark:hover:bg-[#161616] text-xs text-neutral-700 dark:text-neutral-300 transition-colors shadow-xs"
             >
               <div className="font-medium text-black dark:text-white mb-0.5">
                 Working Hours Policy
@@ -420,7 +423,7 @@ export function ChatView({
                   "How many paid time off days do employees get annually and what is parental leave?"
                 )
               }
-              className="p-3 bg-neutral-50 dark:bg-[#0e0e0e] hover:bg-neutral-100 dark:hover:bg-[#181818] text-xs text-neutral-700 dark:text-neutral-300 transition-colors shadow-xs"
+              className="p-3 bg-neutral-50 dark:bg-[#0c0c0c] hover:bg-neutral-100 dark:hover:bg-[#161616] text-xs text-neutral-700 dark:text-neutral-300 transition-colors shadow-xs"
             >
               <div className="font-medium text-black dark:text-white mb-0.5">
                 PTO & Parental Leave
@@ -433,7 +436,7 @@ export function ChatView({
         </div>
       ) : (
         /* Conversation Messages View */
-        <div className="flex-1 overflow-y-auto px-4 py-16 sm:px-8 space-y-6 max-w-3xl mx-auto w-full">
+        <div className="flex-1 overflow-y-auto px-3 sm:px-6 py-16 space-y-6 max-w-3xl mx-auto w-full">
           {messages.map((message) => {
             const isUser = message.role === "user";
 
@@ -446,9 +449,9 @@ export function ChatView({
               >
                 {/* Message Bubble (Square, Borderless, Soft Contrast) */}
                 <div
-                  className={`p-4 text-sm leading-relaxed max-w-[90%] sm:max-w-[85%] shadow-xs ${
+                  className={`p-3.5 sm:p-4 text-xs sm:text-sm leading-relaxed max-w-[95%] sm:max-w-[85%] shadow-xs ${
                     isUser
-                      ? "bg-neutral-100 dark:bg-[#1c1c1c] text-neutral-900 dark:text-white"
+                      ? "bg-neutral-100 dark:bg-[#1a1a1a] text-neutral-900 dark:text-white"
                       : "bg-transparent text-neutral-900 dark:text-neutral-100"
                   }`}
                 >
@@ -461,11 +464,11 @@ export function ChatView({
 
                 {/* Assistant Additions: Citations & Feedback */}
                 {!isUser && (
-                  <div className="space-y-2 pl-2">
+                  <div className="space-y-2 pl-1 sm:pl-2 w-full">
                     {/* Unanswered Guardrail Indicator */}
                     {message.unanswered && (
-                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-neutral-100 dark:bg-[#161616] text-neutral-600 dark:text-neutral-400">
-                        <AlertCircle className="w-3.5 h-3.5 text-neutral-500" />
+                      <div className="inline-flex items-center gap-1.5 px-2.5 py-1 text-xs bg-neutral-100 dark:bg-[#141414] text-neutral-600 dark:text-neutral-400">
+                        <AlertCircle className="w-3.5 h-3.5 text-neutral-500 shrink-0" />
                         <span>Flagged: Insufficient matching documentation.</span>
                       </div>
                     )}
@@ -480,12 +483,12 @@ export function ChatView({
                           <button
                             key={cite.chunkId}
                             onClick={() => handleCitationClick(cite)}
-                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-neutral-100 dark:bg-[#181818] hover:bg-neutral-200 dark:hover:bg-[#222222] text-neutral-800 dark:text-neutral-200 transition-colors shadow-xs"
+                            className="inline-flex items-center gap-1 px-2 py-0.5 text-xs bg-neutral-100 dark:bg-[#161616] hover:bg-neutral-200 dark:hover:bg-[#202020] text-neutral-800 dark:text-neutral-200 transition-colors shadow-xs"
                           >
                             <span className="font-mono font-bold">
                               [{cite.citationIndex}]
                             </span>
-                            <span className="truncate max-w-[130px]">
+                            <span className="truncate max-w-[120px] sm:max-w-[140px]">
                               {cite.sourceName}
                             </span>
                             <span className="text-[10px] text-neutral-400 font-mono">
@@ -530,7 +533,7 @@ export function ChatView({
                           value={feedbackNoteText}
                           onChange={(e) => setFeedbackNoteText(e.target.value)}
                           placeholder="What was missing or inaccurate?"
-                          className="text-xs px-2.5 py-1 rounded-none border-0 bg-neutral-100 dark:bg-[#161616] text-black dark:text-white flex-1 focus:outline-none"
+                          className="text-xs px-2.5 py-1 rounded-none border-0 bg-neutral-100 dark:bg-[#141414] text-black dark:text-white flex-1 focus:outline-none"
                           autoFocus
                           onKeyDown={(e) => {
                             if (e.key === "Enter") handleSaveFeedbackNote(message.id);
@@ -553,7 +556,7 @@ export function ChatView({
 
           {/* Loading Indicator */}
           {isLoading && (
-            <div className="p-4 text-xs text-neutral-500 flex items-center gap-2">
+            <div className="p-3 text-xs text-neutral-500 flex items-center gap-2">
               <span className="inline-block w-2 h-2 rounded-full bg-neutral-400 animate-pulse" />
               <span>Searching knowledge base and formulating grounded answer...</span>
             </div>
@@ -565,7 +568,7 @@ export function ChatView({
 
       {/* Fixed Bottom Centered Input (Active Conversation Mode) */}
       {hasMessages && (
-        <div className="p-4 bg-white/95 dark:bg-black/95 backdrop-blur-xs w-full max-w-3xl mx-auto">
+        <div className="p-3 sm:p-4 bg-white/95 dark:bg-black/95 backdrop-blur-xs w-full max-w-3xl mx-auto">
           <form
             onSubmit={(e) => handleSendMessage(e)}
             className="relative flex items-center w-full shadow-md"
@@ -583,7 +586,7 @@ export function ChatView({
               }}
               placeholder={`Ask ${assistant.name} a question...`}
               disabled={isLoading}
-              className="w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] pl-4 pr-12 py-3 text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 resize-none transition-all"
+              className="w-full rounded-none border-0 bg-neutral-100 dark:bg-[#121212] pl-3.5 pr-12 py-3 text-xs sm:text-sm text-neutral-900 dark:text-white placeholder:text-neutral-400 dark:placeholder:text-neutral-500 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 resize-none transition-all shadow-inner"
             />
 
             <button
@@ -595,7 +598,7 @@ export function ChatView({
               <ArrowUp className="w-4 h-4" />
             </button>
           </form>
-          <div className="text-[11px] text-neutral-500 text-center mt-1.5 font-mono">
+          <div className="text-[10px] sm:text-[11px] text-neutral-500 text-center mt-1.5 font-mono">
             {assistant.name} · Prioritizes verified internal sources
           </div>
         </div>

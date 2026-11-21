@@ -38,33 +38,33 @@ export function Modal({
   if (!isOpen) return null;
 
   const maxWidthStyles = {
-    sm: "max-w-sm",
-    md: "max-w-md",
-    lg: "max-w-lg",
-    xl: "max-w-xl",
-    "2xl": "max-w-2xl",
+    sm: "max-w-[92vw] sm:max-w-sm",
+    md: "max-w-[92vw] sm:max-w-md",
+    lg: "max-w-[94vw] sm:max-w-lg",
+    xl: "max-w-[95vw] sm:max-w-xl",
+    "2xl": "max-w-[96vw] sm:max-w-2xl",
   };
 
   return (
-    <div className="fixed inset-0 z-50 flex items-center justify-center p-4 sm:p-6 overflow-y-auto">
+    <div className="fixed inset-0 z-50 flex items-center justify-center p-2 sm:p-6 overflow-y-auto">
       {/* Backdrop */}
       <div
-        className="fixed inset-0 bg-black/80 backdrop-blur-sm transition-opacity"
+        className="fixed inset-0 bg-black/80 backdrop-blur-xs transition-opacity"
         onClick={onClose}
       />
 
       {/* Modal Dialog Card - Completely square, no borders, soft deep shadow */}
       <div
         className={cn(
-          "relative w-full rounded-none border-0 bg-white dark:bg-[#0c0c0c] text-neutral-900 dark:text-neutral-100 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-6 z-10 transition-all",
+          "relative w-full rounded-none border-0 bg-white dark:bg-[#0c0c0c] text-neutral-900 dark:text-neutral-100 shadow-[0_20px_50px_rgba(0,0,0,0.85)] p-4 sm:p-6 z-10 transition-all max-h-[92vh] overflow-y-auto",
           maxWidthStyles[maxWidth],
           className
         )}
       >
-        <div className="flex items-start justify-between gap-4 mb-4">
+        <div className="flex items-start justify-between gap-4 mb-3 sm:mb-4">
           <div>
             {title && (
-              <h3 className="text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
+              <h3 className="text-sm sm:text-base font-semibold tracking-tight text-neutral-900 dark:text-neutral-100">
                 {title}
               </h3>
             )}

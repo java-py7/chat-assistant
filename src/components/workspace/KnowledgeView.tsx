@@ -16,6 +16,8 @@ import { generateLocalEmbedding } from "@/lib/vector-engine";
 import { generateId, formatBytes, formatDate } from "@/lib/utils";
 import { Button } from "@/components/ui/Button";
 import { Input } from "@/components/ui/Input";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
+import { NoticeDialog } from "@/components/ui/NoticeDialog";
 import {
   Upload,
   Globe,
@@ -47,6 +49,10 @@ export function KnowledgeView({
   const [isScraping, setIsScraping] = useState(false);
   const fileInputRef = useRef<HTMLInputElement>(null);
 
+  // Dialog States (Replacing browser alert and confirm)
+  const [sourceToDelete, setSourceToDelete] = useState<KnowledgeSource | null>(null);
+  const [unsupportedFileDialog, setUnsupportedFileDialog] = useState<string | null>(null);
+
   const handleFileUpload = async (e: React.ChangeEvent<HTMLInputElement>) => {
     const files = e.target.files;
     if (!files || files.length === 0) return;
@@ -64,7 +70,9 @@ export function KnowledgeView({
       else if (ext === "txt" || ext === "md" || ext === "json" || ext === "csv")
         sourceType = "txt";
       else {
-        alert(`Unsupported file type .${ext}. Only PDF, DOCX, and TXT are supported.`);
+        setUnsupportedFileDialog(
+          `Unsupported file type .${ext}. Only PDF, DOCX, and TXT files are supported.`
+        );
         continue;
       }
 
@@ -345,9 +353,10 @@ export function KnowledgeView({
     }
   };
 
-  const handleDeleteSource = async (sourceId: string) => {
-    if (confirm("Remove this source and purge all its chunk vectors?")) {
-      await deleteSource(assistant.id, sourceId);
+  const handleConfirmDeleteSource = async () => {
+    if (sourceToDelete) {
+      await deleteSource(assistant.id, sourceToDelete.id);
+      setSourceToDelete(null);
       onRefreshSources();
     }
   };
@@ -579,7 +588,7 @@ Security protocols require multi-factor authentication (MFA) on all devices acce
                   )}
 
                   <button
-                    onClick={() => handleDeleteSource(src.id)}
+                    onClick={() => setSourceToDelete(src)}
                     className="p-1 text-neutral-400 hover:text-red-500 transition-colors"
                     title="Remove source"
                   >
@@ -591,6 +600,30 @@ Security protocols require multi-factor authentication (MFA) on all devices acce
           </div>
         )}
       </div>
+
+      {/* 4. shadcn/ui Confirm Dialog for Deleting Source (Replacing browser confirm) */}
+      {sourceToDelete && (
+        <ConfirmDialog
+          isOpen={Boolean(sourceToDelete)}
+          onClose={() => setSourceToDelete(null)}
+          onConfirm={handleConfirmDeleteSource}
+          title="Remove Knowledge Source"
+          description={`Are you sure you want to remove "${sourceToDelete.name}" and purge all its chunk vectors? This action cannot be undone.`}
+          confirmText="Remove Source"
+          variant="danger"
+        />
+      )}
+
+      {/* 4. shadcn/ui Notice Dialog for Unsupported File Type (Replacing browser alert) */}
+      {unsupportedFileDialog && (
+        <NoticeDialog
+          isOpen={Boolean(unsupportedFileDialog)}
+          onClose={() => setUnsupportedFileDialog(null)}
+          title="Unsupported File Format"
+          description={unsupportedFileDialog}
+          buttonText="Understood"
+        />
+      )}
     </div>
   );
 }

@@ -219,7 +219,7 @@ export function WorkspaceLayout({
             onOpenSidebar={() => setIsSidebarOpen(true)}
           />
         ) : (
-          <div className="h-full flex flex-col items-center justify-center p-8 text-center my-auto">
+          <div className="h-full flex flex-col items-center justify-center p-6 text-center my-auto">
             <h3 className="text-xl font-medium text-black dark:text-white mb-2">
               No Assistant Selected
             </h3>
@@ -245,7 +245,7 @@ export function WorkspaceLayout({
           description={`Manage documents and approved website URLs for ${activeAssistant.name}.`}
           maxWidth="2xl"
         >
-          <div className="max-h-[75vh] overflow-y-auto pr-1">
+          <div className="max-h-[78vh] overflow-y-auto pr-0 sm:pr-1">
             <KnowledgeView
               assistant={activeAssistant}
               sources={sources}
@@ -265,7 +265,7 @@ export function WorkspaceLayout({
           description={`Update model, persona prompt, and retrieval settings for ${activeAssistant.name}.`}
           maxWidth="2xl"
         >
-          <div className="max-h-[75vh] overflow-y-auto pr-1">
+          <div className="max-h-[78vh] overflow-y-auto pr-0 sm:pr-1">
             <AssistantConfigView
               assistant={activeAssistant}
               onUpdate={(updated) => {
@@ -286,7 +286,7 @@ export function WorkspaceLayout({
           description="Inspect vector similarity matching, share links, and review unanswered queries."
           maxWidth="2xl"
         >
-          <div className="max-h-[75vh] overflow-y-auto pr-1">
+          <div className="max-h-[78vh] overflow-y-auto pr-0 sm:pr-1">
             <TestingPublishingView
               assistant={activeAssistant}
               sources={sources}

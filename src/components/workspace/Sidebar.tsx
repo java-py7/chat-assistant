@@ -1,4 +1,4 @@
-import React from "react";
+import React, { useState } from "react";
 import {
   Assistant,
   Conversation,
@@ -18,6 +18,7 @@ import {
   ChevronDown,
 } from "lucide-react";
 import { Button } from "@/components/ui/Button";
+import { ConfirmDialog } from "@/components/ui/ConfirmDialog";
 
 interface SidebarProps {
   isOpen: boolean;
@@ -64,24 +65,33 @@ export function Sidebar({
   onToggleTheme,
   onReturnToLanding,
 }: SidebarProps) {
+  // Confirmation Dialog States
+  const [isDeleteAssistantConfirmOpen, setIsDeleteAssistantConfirmOpen] = useState(false);
+  const [convoToDelete, setConvoToDelete] = useState<Conversation | null>(null);
+
   if (!isOpen) return null;
 
   return (
     <>
-      {/* Backdrop */}
+      {/* Mobile/Desktop Backdrop */}
       <div
-        className="fixed inset-0 z-40 bg-black/60 backdrop-blur-xs"
+        className="fixed inset-0 z-40 bg-black/70 backdrop-blur-xs transition-opacity"
         onClick={onClose}
       />
 
-      {/* Slide-out Sidebar Panel (Square, No Borders, Soft Deep Shadow) */}
-      <aside className="fixed inset-y-0 left-0 z-50 w-72 sm:w-80 flex flex-col justify-between bg-white dark:bg-[#0c0c0c] text-neutral-900 dark:text-neutral-100 shadow-[10px_0_40px_rgba(0,0,0,0.7)] animate-in slide-in-from-left duration-200 select-none">
+      {/* Slide-out Mobile/Desktop Drawer (Square, Borderless, Soft Deep Shadow) */}
+      <aside className="fixed inset-y-0 left-0 z-50 w-[85vw] max-w-xs sm:w-80 flex flex-col justify-between bg-white dark:bg-[#0a0a0a] text-neutral-900 dark:text-neutral-100 shadow-[10px_0_40px_rgba(0,0,0,0.85)] animate-in slide-in-from-left duration-200 select-none overflow-hidden">
         {/* Top Header */}
-        <div className="p-4 space-y-3 bg-neutral-50/70 dark:bg-[#080808]/70">
+        <div className="p-4 space-y-3 bg-neutral-100/70 dark:bg-[#070707]/70">
           <div className="flex items-center justify-between">
             <div className="flex items-center gap-2.5">
-              <div className="w-6 h-6 bg-black text-white dark:bg-white dark:text-black flex items-center justify-center font-bold text-xs tracking-tighter">
-                CA
+              {/* 2. Provided Chatbot Logo Asset */}
+              <div className="w-6 h-6 flex items-center justify-center">
+                <img
+                  src="/assets/logo.png"
+                  alt="ChatAssistant Logo"
+                  className="w-full h-full object-contain"
+                />
               </div>
               <span className="text-xs font-semibold tracking-tight">
                 ChatAssistant
@@ -93,6 +103,7 @@ export function Sidebar({
                 onClick={onReturnToLanding}
                 className="p-1.5 text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
                 title="Landing Page"
+                aria-label="Home"
               >
                 <Home className="w-4 h-4" />
               </button>
@@ -100,6 +111,7 @@ export function Sidebar({
                 onClick={onClose}
                 className="p-1.5 text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
                 title="Close Sidebar"
+                aria-label="Close"
               >
                 <X className="w-4 h-4" />
               </button>
@@ -139,7 +151,7 @@ export function Sidebar({
               <select
                 value={activeAssistant?.id || ""}
                 onChange={(e) => onSelectAssistant(e.target.value)}
-                className="w-full appearance-none rounded-none border-0 bg-neutral-100 dark:bg-[#161616] px-3 py-2 pr-7 text-xs font-medium text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 truncate"
+                className="w-full appearance-none rounded-none border-0 bg-neutral-200/80 dark:bg-[#141414] px-3 py-2 pr-7 text-xs font-medium text-neutral-900 dark:text-neutral-100 focus:outline-none focus:ring-1 focus:ring-neutral-400 dark:focus:ring-neutral-600 truncate"
               >
                 {assistants.map((asst) => (
                   <option key={asst.id} value={asst.id}>
@@ -171,7 +183,7 @@ export function Sidebar({
                 <Layers className="w-3.5 h-3.5 text-neutral-500" />
                 <span>Knowledge Sources</span>
               </div>
-              <span className="text-[11px] font-mono px-1.5 py-0.2 bg-neutral-200 dark:bg-[#202020] text-neutral-700 dark:text-neutral-300">
+              <span className="text-[11px] font-mono px-1.5 py-0.2 bg-neutral-200 dark:bg-[#1c1c1c] text-neutral-700 dark:text-neutral-300">
                 {sources.length}
               </span>
             </button>
@@ -219,7 +231,7 @@ export function Sidebar({
                   }}
                   className={`group flex items-center justify-between px-3 py-2 text-xs cursor-pointer transition-colors ${
                     activeConversation?.id === convo.id
-                      ? "bg-neutral-200/70 dark:bg-[#1a1a1a] text-black dark:text-white font-medium"
+                      ? "bg-neutral-200 dark:bg-[#181818] text-black dark:text-white font-medium"
                       : "text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-[#141414] hover:text-black dark:hover:text-white"
                   }`}
                 >
@@ -227,9 +239,9 @@ export function Sidebar({
                   <button
                     onClick={(e) => {
                       e.stopPropagation();
-                      onDeleteConversation(convo.id);
+                      setConvoToDelete(convo);
                     }}
-                    className="opacity-0 group-hover:opacity-100 p-1 text-neutral-400 hover:text-red-400 transition-opacity"
+                    className="opacity-0 group-hover:opacity-100 p-1 text-neutral-400 hover:text-red-500 transition-opacity"
                     title="Delete conversation"
                   >
                     <Trash2 className="w-3 h-3" />
@@ -241,13 +253,13 @@ export function Sidebar({
         </div>
 
         {/* Bottom Utility Controls */}
-        <div className="p-4 bg-neutral-50/70 dark:bg-[#080808]/70 space-y-1">
+        <div className="p-4 bg-neutral-100/70 dark:bg-[#070707]/70 space-y-1">
           <button
             onClick={() => {
               onOpenSettings();
               onClose();
             }}
-            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400 hover:bg-neutral-100 dark:hover:bg-[#141414] hover:text-black dark:hover:text-white transition-colors"
+            className="w-full flex items-center gap-2.5 px-3 py-2 text-xs text-neutral-600 dark:text-neutral-400 hover:bg-neutral-200 dark:hover:bg-[#141414] hover:text-black dark:hover:text-white transition-colors"
           >
             <Key className="w-3.5 h-3.5" />
             <span>API Keys & Runtime</span>
@@ -258,6 +270,8 @@ export function Sidebar({
             <button
               onClick={onToggleTheme}
               className="p-1.5 text-neutral-500 hover:text-black dark:hover:text-white transition-colors"
+              title={`Switch to ${theme === "dark" ? "light" : "dark"} mode`}
+              aria-label="Toggle theme"
             >
               {theme === "dark" ? (
                 <Sun className="w-4 h-4 text-neutral-300" />
@@ -269,16 +283,7 @@ export function Sidebar({
 
           {activeAssistant && (
             <button
-              onClick={() => {
-                if (
-                  confirm(
-                    `Are you sure you want to delete "${activeAssistant.name}" and all associated documents and knowledge embeddings?`
-                  )
-                ) {
-                  onDeleteAssistant(activeAssistant.id);
-                  onClose();
-                }
-              }}
+              onClick={() => setIsDeleteAssistantConfirmOpen(true)}
               className="w-full flex items-center gap-2 px-3 py-1.5 text-xs text-red-500 hover:bg-red-50 dark:hover:bg-red-950/20 transition-colors"
             >
               <Trash2 className="w-3 h-3" />
@@ -287,6 +292,40 @@ export function Sidebar({
           )}
         </div>
       </aside>
+
+      {/* 4. shadcn/ui Confirm Dialog for Deleting Assistant (Replacing browser confirm) */}
+      {activeAssistant && (
+        <ConfirmDialog
+          isOpen={isDeleteAssistantConfirmOpen}
+          onClose={() => setIsDeleteAssistantConfirmOpen(false)}
+          onConfirm={() => {
+            onDeleteAssistant(activeAssistant.id);
+            onClose();
+          }}
+          title="Delete Assistant"
+          description={`Are you sure you want to permanently delete assistant "${activeAssistant.name}" and all its uploaded documents and vector embeddings? This action cannot be undone.`}
+          confirmText="Delete Assistant"
+          variant="danger"
+        />
+      )}
+
+      {/* 4. shadcn/ui Confirm Dialog for Deleting Conversation (Replacing browser confirm) */}
+      {convoToDelete && (
+        <ConfirmDialog
+          isOpen={Boolean(convoToDelete)}
+          onClose={() => setConvoToDelete(null)}
+          onConfirm={() => {
+            if (convoToDelete) {
+              onDeleteConversation(convoToDelete.id);
+            }
+            setConvoToDelete(null);
+          }}
+          title="Delete Conversation"
+          description={`Are you sure you want to delete conversation "${convoToDelete.title}"?`}
+          confirmText="Delete Conversation"
+          variant="danger"
+        />
+      )}
     </>
   );
 }
