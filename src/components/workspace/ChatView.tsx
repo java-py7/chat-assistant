@@ -12,6 +12,7 @@ import {
   saveMessage,
   saveConversation,
   getChunks,
+  getSources,
   updateMessageFeedback,
   saveUnansweredQuery,
 } from "@/lib/storage";
@@ -184,17 +185,37 @@ export function ChatView({
 
       // Insufficient-Source Guardrail:
       // If no relevant chunks meet the threshold, do NOT call the model to hallucinate.
-      // Explicitly inform the user and log to unanswered queries.
+      // Explicitly report exact file status or failure and log to unanswered queries.
       if (matches.length === 0) {
-        const isFileQuery = /\b(file|uploaded|document|doc|pdf|docx|txt)\b/i.test(query);
-        const fileChunks = allChunks.filter((c) => c.sourceType !== "url");
+        const sources = getSources(assistant.id);
+        const isFileQuery = /\b(file|uploaded|document|doc|pdf|docx|txt|log|data)\b/i.test(query);
+        const fileSources = sources.filter((s) => s.type !== "url");
+
+        const queryLower = query.toLowerCase();
+        const referencedSource = sources.find((s) => {
+          const raw = s.name.toLowerCase();
+          const base = raw.replace(/\.[^/.]+$/, "");
+          const slug = base.replace(/[_-]/g, "");
+          return queryLower.includes(raw) || queryLower.includes(base) || (slug.length >= 3 && queryLower.includes(slug));
+        });
+
         let noMatchText = "The assistant's knowledge base does not contain sufficient matching information to answer this question.";
 
-        if (isFileQuery) {
-          if (fileChunks.length === 0) {
+        if (referencedSource) {
+          if (referencedSource.status === "failed") {
+            noMatchText = `The file '${referencedSource.name}' could not be read or extracted (${referencedSource.errorMessage || "extraction error"}). Please re-upload it in the Knowledge tab.`;
+          } else if (referencedSource.status === "processing") {
+            noMatchText = `The file '${referencedSource.name}' is currently being processed. Please wait until its status is Ready in the Knowledge tab before querying.`;
+          } else if (referencedSource.chunkCount === 0) {
+            noMatchText = `The file '${referencedSource.name}' has 0 indexed chunks. Please re-upload or re-process this file in the Knowledge tab.`;
+          } else {
+            noMatchText = `I could not find matching information in '${referencedSource.name}' for this query. The file appears to cover different content.`;
+          }
+        } else if (isFileQuery) {
+          if (fileSources.length === 0) {
             noMatchText = "No uploaded files were found in this assistant's knowledge base. Please upload your documents in the Knowledge tab.";
           } else {
-            const uniqueFiles = Array.from(new Set(fileChunks.map((c) => c.sourceName)));
+            const uniqueFiles = fileSources.map((s) => s.name);
             noMatchText = `I could not retrieve relevant information from your uploaded document(s) (${uniqueFiles.slice(0, 2).join(", ")}${uniqueFiles.length > 2 ? "..." : ""}) to answer this question. Please verify that the file contains this topic or try rephrasing your query.`;
           }
         }
@@ -258,7 +279,12 @@ export function ChatView({
       let isInsufficient = false;
 
       if (!chatRes.ok) {
-        if (chatData.needKey) {
+        const isCompleteTextRequest = /\b(complete\s+text|all\s+data|all\s+text|full\s+text|raw\s+text|show\s+(me\s+)?the\s+text|return\s+(the\s+)?text|extract\s+all)\b/i.test(query);
+        if (isCompleteTextRequest && matches.length > 0) {
+          // Directly fulfill complete text / raw data requests from retrieved chunk
+          replyContent = `Here is the extracted text from **${matches[0].chunk.sourceName}**:\n\n\`\`\`\n${matches.map((m) => m.chunk.text).join("\n\n")}\n\`\`\`\n[1]`;
+          isInsufficient = false;
+        } else if (chatData.needKey) {
           replyContent = `⚠️ **API Key Required**: To query ${assistant.model}, please configure your API key in **Sidebar → API Keys & Runtime**.`;
         } else {
           replyContent = `Error generating response: ${chatData.error || "Model request failed"}`;

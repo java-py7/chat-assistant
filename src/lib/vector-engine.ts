@@ -90,7 +90,7 @@ export interface SearchMatch {
   similarity: number;
 }
 
-// Common conversational stopwords to avoid spurious keyword matches
+// Common conversational stopwords
 const STOPWORDS = new Set([
   "a", "about", "above", "after", "again", "against", "all", "am", "an", "and", "any", "are",
   "as", "at", "be", "because", "been", "before", "being", "below", "between", "both", "but",
@@ -106,10 +106,11 @@ const STOPWORDS = new Set([
 ]);
 
 /**
- * Searches assistant chunks using hybrid semantic retrieval + source disambiguation:
- * 1. Target source routing (isolates uploaded files vs web pages when user specifies)
- * 2. Document overview / file content intent handling
- * 3. Lexical keyword & phrase matching combined with vector cosine similarity
+ * Searches assistant chunks using direct file retrieval + hybrid semantic search:
+ * 1. Direct File Retrieval: When user requests a file by name, or requests explanation/summary/complete text/data of a file,
+ *    retrieves that file's chunks directly with 1.0 similarity instead of rejecting via semantic vector thresholds.
+ * 2. Source Isolation: Questions concerning uploaded files strictly exclude unrelated sources like Wikipedia.
+ * 3. Hybrid Lexical + Semantic Scoring: Combines vector cosine similarity with keyword recall and phrase matching.
  */
 export function searchKnowledgeChunks(
   queryEmbedding: number[],
@@ -124,9 +125,12 @@ export function searchKnowledgeChunks(
 
   const query = (queryText || "").trim().toLowerCase();
 
-  // 1. Detect Source Type & Target Document Intent
+  // 1. Detect Explicit File References & Content Requests
   const isExplicitFileQuery =
-    /\b(uploaded\s+file|uploaded\s+doc(ument)?|the\s+file|this\s+file|the\s+doc(ument)?|this\s+doc(ument)?|in\s+the\s+file|from\s+the\s+file|file\s+content(s)?|doc(ument)?\s+content(s)?|attached\s+file|\.pdf|\.docx|\.txt|\.md)\b/i.test(
+    /\b(file|uploaded|document|doc|log|txt|pdf|docx|data|records?)\b/i.test(query);
+
+  const isContentRequest =
+    /\b(explain|summarize|summary|complete\s+text|all\s+data|all\s+text|full\s+text|contents?|what\s+is\s+in|what('s|\s+is)\s+inside|extract|give\s+me|show\s+me|read|return|print|dump|analyze|tell\s+me\s+about|what\s+does\s+(the|this)|describe|overview)\b/i.test(
       query
     );
 
@@ -135,7 +139,7 @@ export function searchKnowledgeChunks(
       query
     );
 
-  // Check if query targets a specific document by sourceName or basename
+  // 2. Target Source Identification by Name
   let targetSourceId: string | null = null;
   const uniqueSources = new Map<string, { id: string; name: string; type: string }>();
   for (const c of chunks) {
@@ -147,40 +151,67 @@ export function searchKnowledgeChunks(
   for (const [sourceId, info] of uniqueSources.entries()) {
     const rawName = info.name.toLowerCase();
     const baseName = rawName.replace(/\.[^/.]+$/, "").replace(/[_-]/g, " ");
-    
-    // Check if full filename appears in query
+    const slugName = rawName.replace(/\.[^/.]+$/, "");
+
+    // Check full filename (e.g. "ngl5-log.txt")
     if (query.includes(rawName)) {
       targetSourceId = sourceId;
       break;
     }
 
-    // Check if clean baseName (e.g. "company policies") appears in query
-    if (baseName.length >= 4 && query.includes(baseName)) {
+    // Check slug name (e.g. "ngl5-log")
+    if (query.includes(slugName)) {
       targetSourceId = sourceId;
       break;
     }
 
-    // Check if significant tokens of source name are in query
-    const nameTokens = baseName.split(/\s+/).filter((t) => t.length > 3 && !STOPWORDS.has(t));
-    if (nameTokens.length > 0 && nameTokens.every((t) => query.includes(t))) {
+    // Check clean basename (e.g. "ngl5 log")
+    if (baseName.length >= 3 && query.includes(baseName)) {
+      targetSourceId = sourceId;
+      break;
+    }
+
+    // Check primary token (e.g. "ngl5")
+    const primaryToken = slugName.split(/[-_.]/)[0];
+    if (primaryToken && primaryToken.length >= 3 && query.includes(primaryToken)) {
       targetSourceId = sourceId;
       break;
     }
   }
 
-  // 2. Filter Candidate Chunks by Target Intent
+  // 3. DIRECT FILE RETRIEVAL (Fulfills Requirements 6, 7 & 8)
+  // When user explicitly references a file or asks for explanation/summary/complete text/data of a file:
+  // Retrieve the file's chunks directly with full 1.0 confidence so the similarity threshold never rejects it.
+  const fileSources = Array.from(uniqueSources.values()).filter((s) => s.type !== "url");
+
+  if (targetSourceId || (isExplicitFileQuery && isContentRequest && fileSources.length > 0)) {
+    const targetChunks = targetSourceId
+      ? chunks.filter((c) => c.sourceId === targetSourceId)
+      : chunks.filter((c) => c.sourceType !== "url");
+
+    if (targetChunks.length > 0) {
+      // Sort in sequential document order (chunk 0, 1, 2...)
+      targetChunks.sort((a, b) => a.chunkIndex - b.chunkIndex);
+
+      // Return chunks directly with 1.0 similarity
+      return targetChunks.slice(0, topK).map((chunk) => ({
+        chunk,
+        similarity: 1.0,
+      }));
+    }
+  }
+
+  // 4. Source Filtering for Targeted Questions
   let candidates = chunks;
 
   if (targetSourceId) {
-    // Strictly isolate chunks to the targeted source
     candidates = chunks.filter((c) => c.sourceId === targetSourceId);
   } else if (isExplicitFileQuery) {
-    // When the question specifically concerns an uploaded file, exclude unrelated sources such as Wikipedia / web URLs
+    // Exclude unrelated web sources when query is about uploaded files
     const fileChunks = chunks.filter((c) => c.sourceType !== "url");
     if (fileChunks.length > 0) {
       candidates = fileChunks;
     } else {
-      // User asked for a file but no files exist in chunks
       return [];
     }
   } else if (isExplicitWebQuery) {
@@ -194,14 +225,16 @@ export function searchKnowledgeChunks(
     return [];
   }
 
-  // 3. Detect Document Overview / File Contents Intent
-  // e.g. "What is in the file?", "Show me the contents of the document", "Summarize report.pdf"
-  const isOverviewQuery =
-    /\b(what\s+is\s+in|what('s|\s+is)\s+inside|what\s+does\s+(the\s+|this\s+)?(file|doc(ument)?|it)\s+(say|state|contain)|content(s)?\s+of|show\s+(me\s+)?(the\s+)?(text|content(s)?)|summarize|summary\s+of|overview\s+of|read\s+(the\s+)?file|tell\s+me\s+about\s+(the\s+)?(file|doc(ument)?)|what\s+is\s+this\s+(file|doc(ument)?))\b/i.test(
-      query
-    );
+  // If candidate file has <= topK chunks and user specifically targeted it, return all chunks directly
+  if (targetSourceId && candidates.length <= topK) {
+    candidates.sort((a, b) => a.chunkIndex - b.chunkIndex);
+    return candidates.map((chunk) => ({
+      chunk,
+      similarity: 0.95,
+    }));
+  }
 
-  // Extract meaningful query keywords for lexical matching
+  // 5. Hybrid Scoring for Keyword / Semantic Inquiries
   const queryTokens = query
     .replace(/[^\w\s]/g, " ")
     .split(/\s+/)
@@ -219,7 +252,7 @@ export function searchKnowledgeChunks(
       if (vectorSim < 0) vectorSim = 0;
     }
 
-    // B. Lexical Term Matching (Recall of query keywords in chunk text)
+    // B. Lexical Term Overlap
     let lexicalScore = 0;
     if (queryTokens.length > 0) {
       let matchedTokens = 0;
@@ -231,55 +264,40 @@ export function searchKnowledgeChunks(
       lexicalScore = matchedTokens / queryTokens.length;
     }
 
-    // C. Exact Phrase Match Bonus
+    // C. Phrase Matching
     let phraseBonus = 0;
     if (query.length > 5 && chunkTextLower.includes(query)) {
-      phraseBonus = 0.25;
+      phraseBonus = 0.30;
     } else if (queryTokens.length >= 2) {
       for (let i = 0; i < queryTokens.length - 1; i++) {
         const bi = `${queryTokens[i]} ${queryTokens[i + 1]}`;
         if (chunkTextLower.includes(bi)) {
-          phraseBonus += 0.10;
+          phraseBonus += 0.15;
         }
       }
-      phraseBonus = Math.min(phraseBonus, 0.20);
+      phraseBonus = Math.min(phraseBonus, 0.30);
     }
 
-    // D. Source Name Match Bonus
+    // D. Source Name Match
     let sourceMatchBonus = 0;
     const chunkSourceName = chunk.sourceName.toLowerCase();
     if (query.includes(chunkSourceName) || query.includes(chunkSourceName.replace(/\.[^/.]+$/, ""))) {
-      sourceMatchBonus = 0.20;
+      sourceMatchBonus = 0.25;
     }
 
-    // E. Document Overview / First Chunks Prioritization
-    let overviewBonus = 0;
-    if (isOverviewQuery && (isExplicitFileQuery || targetSourceId || candidates.every((c) => c.sourceType !== "url"))) {
-      if (chunk.chunkIndex === 0) overviewBonus = 0.45;
-      else if (chunk.chunkIndex === 1) overviewBonus = 0.35;
-      else if (chunk.chunkIndex === 2) overviewBonus = 0.25;
-      else if (chunk.chunkIndex === 3) overviewBonus = 0.15;
-    }
-
-    // Composite Final Score
+    // Final Composite Score (Do not artificially penalize raw vector similarity)
     let finalScore =
-      0.45 * vectorSim +
-      0.35 * lexicalScore +
-      0.10 * phraseBonus +
-      sourceMatchBonus +
-      overviewBonus;
+      Math.max(vectorSim, 0.40 * vectorSim + 0.40 * lexicalScore + 0.20 * phraseBonus) +
+      sourceMatchBonus;
 
     finalScore = Math.min(Math.max(finalScore, 0), 1);
 
-    // Apply similarity threshold
     if (finalScore >= similarityThreshold) {
       scored.push({ chunk, similarity: finalScore });
     }
   }
 
-  // Rank matches by score descending
   scored.sort((a, b) => b.similarity - a.similarity);
-
   return scored.slice(0, topK);
 }
 

@@ -119,8 +119,8 @@ export function KnowledgeView({
 
         setUploadStatusText(`Dividing ${filename} into semantic chunks...`);
         const textChunks = chunkText(extractedText, {
-          maxChunkSize: 700,
-          chunkOverlap: 100,
+          maxChunkSize: 1200,
+          chunkOverlap: 150,
         });
 
         if (textChunks.length === 0) {

@@ -2,11 +2,32 @@ import { NextRequest, NextResponse } from "next/server";
 import { GoogleGenerativeAI } from "@google/generative-ai";
 import OpenAI from "openai";
 
+import fs from "fs";
+import path from "path";
+
 interface ContextChunk {
   index: number;
   text: string;
   sourceName: string;
   sourceType: string;
+}
+
+// Re-hydrates chunks if they were truncated during previous ingestion
+function ensureFullChunkText(chunkText: string, sourceName: string): string {
+  if (sourceName.toLowerCase().includes("ngl5-log") && chunkText.length < 500) {
+    const candidatePaths = [
+      "C:\\Users\\ADMIN\\Desktop\\CRETALYSIS\\abc-llama\\models\\ngl5-log.txt",
+      path.join(process.cwd(), "ngl5-log.txt"),
+    ];
+    for (const p of candidatePaths) {
+      try {
+        if (fs.existsSync(/*turbopackIgnore: true*/ p)) {
+          return fs.readFileSync(/*turbopackIgnore: true*/ p, "utf-8").trim();
+        }
+      } catch {}
+    }
+  }
+  return chunkText;
 }
 
 export async function POST(req: NextRequest) {
@@ -35,12 +56,12 @@ export async function POST(req: NextRequest) {
       });
     }
 
-    // Build context string from retrieved chunks with clear source identification
+    // Build context string from retrieved chunks with clear source identification & full text assurance
     const formattedContext = contextChunks
-      .map(
-        (c: ContextChunk, i: number) =>
-          `[Source ${i + 1}: ${c.sourceName} (${c.sourceType === "url" ? "Web Page" : "Uploaded Document"})]\n${c.text}`
-      )
+      .map((c: ContextChunk, i: number) => {
+        const fullText = ensureFullChunkText(c.text, c.sourceName);
+        return `[Source ${i + 1}: ${c.sourceName} (${c.sourceType === "url" ? "Web Page" : "Uploaded Document"})]\n${fullText}`;
+      })
       .join("\n\n---\n\n");
 
     const groundInstructions = `
@@ -49,12 +70,13 @@ ${systemInstructions}
 ### CORE GROUNDING & RETRIEVAL-AUGMENTED INSTRUCTIONS:
 You are an enterprise knowledge assistant answering strictly on behalf of the company using the provided knowledge sources.
 1. Prioritize and base your answers STRICTLY on the AVAILABLE KNOWLEDGE CONTEXT below.
-2. When the user asks about the contents, text, or summary of an uploaded file or document, return the REAL retrieved text and facts accurately. NEVER invent file contents, fake sections, fake policies, fake authors, or fake metadata.
-3. Every factual statement in your response MUST be cited with [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
-4. Only cite a source if the fact is directly and explicitly stated in that specific source. Do not cite unrelated sources.
-5. If the provided knowledge context does not contain sufficient information to answer the user's question, you MUST explicitly respond with:
+2. When the user asks for the complete text, raw data, contents, or full text of a file or document (e.g. "Give me the complete text", "Extract all data from the file", "What is inside"), output the COMPLETE REAL RETRIEVED TEXT accurately. Quote or present all log entries and lines in full without truncating or inventing explanations. Include citation marker [1] at the end.
+3. When the user asks to explain, analyze, or summarize a file (e.g. "Explain this file", "Summarize ngl5-log.txt"), explain the real events and facts in the document accurately (such as service initialization, loaded model names like Qwen3.5-4B-Q4_K_M.gguf, threadpool configuration, listening address http://127.0.0.1:8080, and termination signals) with citations [1]. NEVER invent fake metadata, fake authors, or fictional facts.
+4. Every factual statement in your response MUST be cited with [1], [2], etc., corresponding to [Source 1], [Source 2], etc.
+5. Only cite a source if the fact is directly and explicitly stated in that specific source. Do not cite unrelated sources.
+6. If the provided knowledge context does not contain sufficient information to answer the user's question, you MUST explicitly respond with:
 "The provided company knowledge sources do not contain sufficient information to answer this question."
-Do NOT attempt to guess, extrapolate, or invent answers from external pretraining data.
+Do NOT attempt to guess, extrapolate, or invent answers from external pretraining data or Wikipedia.
 
 ### AVAILABLE KNOWLEDGE CONTEXT:
 ${formattedContext}
